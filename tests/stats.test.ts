@@ -162,8 +162,8 @@ describe('graph points', () => {
     expect(graphPoints([60_000], 320, 150, 12)).toEqual([{ x: 160, y: 75 }]);
     const two = graphPoints([60_000, 50_000], 320, 150, 12);
     expect(two).toHaveLength(2);
-    expect(two[0]).toEqual({ x: 12, y: 138 }); // slower is lower
-    expect(two[1]).toEqual({ x: 308, y: 12 });
+    expect(two[0]).toEqual({ x: 12, y: 12 }); // slower is at the top
+    expect(two[1]).toEqual({ x: 308, y: 138 }); // faster is at the bottom
 
     const many = graphPoints(Array.from({ length: 500 }, (_, i) => 1000 + (i % 37) * 10), 320, 150, 10);
     expect(many).toHaveLength(500);
@@ -179,6 +179,16 @@ describe('graph points', () => {
 
   it('draws a flat line when every run has the same time', () => {
     expect(graphPoints([5, 5, 5], 320, 150, 15).map((p) => p.y)).toEqual([75, 75, 75]);
+  });
+
+  it('draws an improving (falling) time as a falling line, and a worsening time as a rising one', () => {
+    // SVG y grows downward, so a falling time must make each point lower on screen.
+    const faster = graphPoints([90_000, 80_000, 70_000], 320, 150, 12).map((p) => p.y);
+    expect(faster[0]).toBeLessThan(faster[1]);
+    expect(faster[1]).toBeLessThan(faster[2]);
+    const slower = graphPoints([70_000, 80_000, 90_000], 320, 150, 12).map((p) => p.y);
+    expect(slower[0]).toBeGreaterThan(slower[1]);
+    expect(slower[1]).toBeGreaterThan(slower[2]);
   });
 });
 

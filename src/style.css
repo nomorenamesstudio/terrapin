@@ -768,6 +768,11 @@ a:focus-visible {
   stroke-width: 1;
 }
 
+.stats-svg .axis-label {
+  fill: var(--c-muted);
+  font-size: 10px;
+}
+
 .stats-svg .trend-line {
   fill: none;
   stroke: var(--c-accent-ink);

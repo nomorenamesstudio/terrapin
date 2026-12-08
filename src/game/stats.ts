@@ -192,7 +192,10 @@ export function trendOf(times: readonly number[]): Trend {
       };
 }
 
-/** Points for a simple chart: earlier runs left to right, faster runs higher. */
+/**
+ * Points for a simple chart: earlier runs left to right, slower times at the top.
+ * SVG y grows downward, so an improving (falling) time draws a falling line.
+ */
 export function graphPoints(
   times: readonly number[],
   width: number,
@@ -205,6 +208,6 @@ export function graphPoints(
   const span = max - min;
   return times.map((time, i) => ({
     x: times.length === 1 ? width / 2 : pad + (i / (times.length - 1)) * (width - pad * 2),
-    y: span === 0 ? height / 2 : pad + ((time - min) / span) * (height - pad * 2),
+    y: span === 0 ? height / 2 : pad + ((max - time) / span) * (height - pad * 2),
   }));
 }

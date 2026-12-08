@@ -202,21 +202,48 @@ export function createStatsScreen(opts: {
     } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
 
     const width = 320;
-    const height = 150;
-    const pad = 14;
-    const points = graphPoints(times, width, height, pad);
+    const height = 176;
+    const plot = { left: 48, top: 24, right: 300, bottom: 148 };
+    // Slower times sit at the top and faster at the bottom, so an improving run
+    // makes the line fall, matching the "getting faster" wording.
+    const points = graphPoints(
+      times,
+      plot.right - plot.left,
+      plot.bottom - plot.top,
+      8,
+    ).map((p) => ({ x: p.x + plot.left, y: p.y + plot.top }));
     const root = svg('svg');
     root.setAttribute('viewBox', `0 0 ${width} ${height}`);
     root.setAttribute('aria-hidden', 'true');
     root.setAttribute('class', 'stats-svg');
 
     const axis = svg('line');
-    axis.setAttribute('x1', String(pad));
-    axis.setAttribute('y1', String(height - pad));
-    axis.setAttribute('x2', String(width - pad));
-    axis.setAttribute('y2', String(height - pad));
+    axis.setAttribute('x1', String(plot.left));
+    axis.setAttribute('y1', String(plot.bottom));
+    axis.setAttribute('x2', String(plot.right));
+    axis.setAttribute('y2', String(plot.bottom));
     axis.setAttribute('class', 'axis');
-    root.append(axis);
+    const yAxis = svg('line');
+    yAxis.setAttribute('x1', String(plot.left));
+    yAxis.setAttribute('y1', String(plot.top));
+    yAxis.setAttribute('x2', String(plot.left));
+    yAxis.setAttribute('y2', String(plot.bottom));
+    yAxis.setAttribute('class', 'axis');
+    root.append(axis, yAxis);
+
+    const label = (cls: string, text: string, x: number, y: number, anchor: string): void => {
+      const node = svg('text');
+      node.setAttribute('class', `axis-label ${cls}`);
+      node.setAttribute('x', String(x));
+      node.setAttribute('y', String(y));
+      node.setAttribute('text-anchor', anchor);
+      node.textContent = text;
+      root.append(node);
+    };
+    label('label-top', formatTime(slowest), 2, plot.top + 4, 'start');
+    label('label-bottom', formatTime(fastest), 2, plot.bottom + 4, 'start');
+    label('label-first', 'First', plot.left, height - 4, 'start');
+    label('label-latest', 'Latest', plot.right, height - 4, 'end');
 
     if (points.length > 1) {
       const line = svg('polyline');

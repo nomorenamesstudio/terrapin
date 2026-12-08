@@ -186,6 +186,16 @@ test('with data: totals, bests per region and level, a hand-drawn graph with a t
   await expect(line).toHaveCount(1);
   const points = await line.getAttribute('points');
   expect(points!.trim().split(/\s+/)).toHaveLength(14);
+  // The times improve every run, so the line must fall (screen y grows).
+  const ys = points!.trim().split(/\s+/).map((p) => Number(p.split(',')[1]));
+  for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1]);
+  // Axes say what the direction means: slowest at the top, fastest at the bottom,
+  // and the first and latest runs at the ends.
+  const chart = page.locator('#stats-chart');
+  await expect(chart).toContainText(formatTime(90_000));
+  await expect(chart).toContainText(formatTime(90_000 - 13 * 2_000));
+  await expect(chart).toContainText(/first/i);
+  await expect(chart).toContainText(/latest/i);
   await expect(page.locator('#stats-table tbody tr')).toHaveCount(14);
   await expect(page.locator('#stats-table')).toContainText(formatTime(90_000));
   await noAxeViolations(page);

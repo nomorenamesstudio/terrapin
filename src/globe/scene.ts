@@ -806,8 +806,7 @@ function lowPolyMaterial(land: boolean, uniforms: LowUniforms): THREE.MeshBasicM
         if (abs(lat) > 74.0) base = uIce;
         else if (abs(lat - 24.0) < 11.0) base = uSand;
       }`
-      : `
-      if (abs(lat) > 74.0) base = uIce;`;
+      : ''; // the ocean sphere is never land ice, even next to Greenland
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
