@@ -64,6 +64,12 @@ Restart and a new random order are available by touch during a run and on the en
 - Planted countries take a brick-red tint. Hard hides borders; coastlines and terrain remain.
 This replaces the earlier "terrain relief is deferred" for painted terrain. 3D relief is still out.
 
+Owner feedback after playing it:
+- Borders must be clearly readable.
+- In a Europe run, land that is not one of the 46 playable countries is greyed out. Playable countries keep their colour everywhere, overseas parts included.
+- No "New order" button during a run; it stays on the end screen. Restart stays.
+- The current UI is rejected; a new HUD and screen design is picked from mockups first.
+
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
 - Replay: camera states and commits with timestamps, plus seed and level. Stored locally for the personal best, playable back in the app. Local only, so share links carry seed and level, not the replay.
