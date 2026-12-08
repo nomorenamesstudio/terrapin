@@ -56,6 +56,14 @@ The flag stays at screen centre with a dot showing where it lands. The player mo
 Toothpick flags: the stick runs down one side of the flag, not its middle. The flag in hand has a pointed tip and is always above planted flags. Each flag keeps its own proportions.
 Restart and a new random order are available by touch during a run and on the end screen. The default seed stays the daily one.
 
+## Look (owner picked mockup B "Atlas")
+- Painted school-atlas globe with terrain, toned from NASA Blue Marble (August, topography and bathymetry; public domain), baked at build time. Starry space behind, soft warm glow at the rim.
+- Waving flags with folds on wooden toothpicks.
+- UI flat and minimal: no drop, offset or emboss shadows. Parchment chips, dark brown text, Alegreya Sans served from the app itself.
+- Smaller buttons with icons; the touch area stays at least 44 px.
+- Planted countries take a brick-red tint. Hard hides borders; coastlines and terrain remain.
+This replaces the earlier "terrain relief is deferred" for painted terrain. 3D relief is still out.
+
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
 - Replay: camera states and commits with timestamps, plus seed and level. Stored locally for the personal best, playable back in the app. Local only, so share links carry seed and level, not the replay.
