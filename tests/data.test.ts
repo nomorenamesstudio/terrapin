@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { geoArea, geoContains, geoDistance } from 'd3-geo';
 import { describe, expect, it } from 'vitest';
-import { countryAt } from '../src/data/hitTest';
+import { activeWorld, countryAt } from '../src/data/hitTest';
+import { buildCountryMesh } from '../src/globe/mesh';
 import type { Country, WorldData } from '../src/types';
 
 // The game data is the built file, not source code: this fails until `npm run data` has run.
@@ -93,56 +94,106 @@ describe('countryAt', () => {
   });
 });
 
-describe('microstates', () => {
+describe('microstate shape sets', () => {
   const MICRO = ['VA', 'MC', 'SM', 'LI', 'MT', 'AD'];
   const EARTH_RADIUS_KM = 6371;
-  const of = (code: string) => world.countries.find((c) => c.code === code)!;
-  const diameterKm = (code: string) =>
+  const trueWorld = activeWorld(world, false);
+  const bigWorld = activeWorld(world, true);
+  const of = (w: { countries: Country[] }, code: string) =>
+    w.countries.find((c) => c.code === code)!;
+  const diameterKm = (c: Country) =>
     2 *
     Math.sqrt(
-      (geoArea({ type: 'MultiPolygon', coordinates: of(code).polygons }) * EARTH_RADIUS_KM ** 2) /
+      (geoArea({ type: 'MultiPolygon', coordinates: c.polygons }) * EARTH_RADIUS_KM ** 2) /
         Math.PI,
     );
 
-  it('gives each of the six at least 30 km across (equivalent-circle diameter)', () => {
-    for (const code of MICRO) expect(diameterKm(code)).toBeGreaterThanOrEqual(30);
+  it('scales the six up only in the enlarged set', () => {
+    for (const code of MICRO) {
+      expect(diameterKm(of(trueWorld, code))).toBeLessThan(30);
+      expect(diameterKm(of(bigWorld, code))).toBeGreaterThanOrEqual(30);
+    }
   });
 
-  it('judges Vatican across its whole enlarged shape, and central Italy still Italy', () => {
-    expect(at(12.4534, 41.9029)?.code).toBe('VA'); // centre
-    expect(at(12.5503, 41.9029)?.code).toBe('VA'); // 8 km east of the centre
-    expect(at(12.5, 42.6)?.code).toBe('IT');
+  it('at true size, 8 km east of the Vatican is Italy; the centres stay microstates', () => {
+    expect(countryAt(trueWorld, [12.5503, 41.9029])?.code).toBe('IT');
+    expect(countryAt(trueWorld, [12.4534, 41.9029])?.code).toBe('VA');
+    expect(countryAt(trueWorld, [12.4473, 43.9361])?.code).toBe('SM');
+    expect(countryAt(trueWorld, [7.4197, 43.7325])?.code).toBe('MC');
   });
 
-  it('still resolves the Monaco and San Marino centres', () => {
-    expect(at(7.4197, 43.7325)?.code).toBe('MC');
-    expect(at(12.4473, 43.9361)?.code).toBe('SM');
+  it('enlarged, the whole shape wins and central Italy is still Italy', () => {
+    expect(countryAt(bigWorld, [12.5503, 41.9029])?.code).toBe('VA');
+    expect(countryAt(bigWorld, [12.4534, 41.9029])?.code).toBe('VA');
+    expect(countryAt(bigWorld, [12.5, 42.6])?.code).toBe('IT');
+    expect(countryAt(bigWorld, [7.4197, 43.7325])?.code).toBe('MC');
+    expect(countryAt(bigWorld, [12.4473, 43.9361])?.code).toBe('SM');
   });
 
-  it('has no host holes left inside the six, and keeps unrelated holes (Lesotho)', () => {
+  it('Italy keeps its true-size holes and loses them only in the enlarged set', () => {
+    expect(of(world, 'IT').polygons.some((p) => p.length > 1)).toBe(true);
+    expect(of(bigWorld, 'IT').polygons.some((p) => p.length > 1)).toBe(false);
+  });
+
+  it('keeps true-size holes where they belong, and none inside the six when enlarged', () => {
+    // At true size the hosts keep their real holes (Italy's cut around VA and SM);
+    // in the enlarged set no host hole may sit inside one of the six.
     for (const host of ['IT', 'FR', 'CH', 'AT', 'ES'])
-      for (const poly of of(host).polygons)
+      for (const poly of of(bigWorld, host).polygons)
         for (let h = 1; h < poly.length; h++) {
           const ring = poly[h];
           const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length;
           const cy = ring.reduce((n, p) => n + p[1], 0) / ring.length;
           for (const m of MICRO)
             expect(
-              geoContains({ type: 'MultiPolygon', coordinates: of(m).polygons }, [cx, cy]),
+              geoContains({ type: 'MultiPolygon', coordinates: of(bigWorld, m).polygons }, [
+                cx,
+                cy,
+              ]),
             ).toBe(false);
         }
-    expect(of('ZA').polygons.some((p) => p.length > 1)).toBe(true);
+    expect(of(trueWorld, 'ZA').polygons.some((p) => p.length > 1)).toBe(true);
+    expect(of(bigWorld, 'ZA').polygons.some((p) => p.length > 1)).toBe(true);
   });
 
   it('has no enlarged microstate covering another', () => {
     for (const a of MICRO)
       for (const b of MICRO) {
         if (a === b) continue;
-        const A = of(a);
-        const geoB = { type: 'MultiPolygon' as const, coordinates: of(b).polygons };
+        const A = of(bigWorld, a);
+        const geoB = { type: 'MultiPolygon' as const, coordinates: of(bigWorld, b).polygons };
         for (const poly of A.polygons)
           for (const ring of poly)
             for (const p of ring) expect(geoContains(geoB, p)).toBe(false);
+      }
+  });
+
+  it('builds meshes that agree with the hit test on the active set', () => {
+    for (const w of [trueWorld, bigWorld])
+      for (const code of ['VA', 'SM', 'IT']) {
+        const c = of(w, code);
+        const { positions, indices } = buildCountryMesh(c);
+        let meshArea = 0;
+        for (let t = 0; t < indices.length; t += 3) {
+          const i = indices[t];
+          const j = indices[t + 1];
+          const k = indices[t + 2];
+          const a = [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+          const b = [positions[j * 3], positions[j * 3 + 1], positions[j * 3 + 2]];
+          const c2 = [positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2]];
+          const det =
+            a[0] * (b[1] * c2[2] - b[2] * c2[1]) -
+            a[1] * (b[0] * c2[2] - b[2] * c2[0]) +
+            a[2] * (b[0] * c2[1] - b[1] * c2[0]);
+          meshArea +=
+            2 *
+            Math.atan2(
+              Math.abs(det),
+              1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[0] * c2[0] + b[1] * c2[1] + b[2] * c2[2] + c2[0] * a[0] + c2[1] * a[1] + c2[2] * a[2],
+            );
+        }
+        const truth = geoArea({ type: 'MultiPolygon', coordinates: c.polygons });
+        expect(Math.abs(meshArea - truth) / truth).toBeLessThan(0.01);
       }
   });
 });

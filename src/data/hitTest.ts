@@ -4,6 +4,18 @@ import type { Country, LonLat, Polygon, WorldData } from '../types';
 // A GeoJSON MultiPolygon view of a Country; our Polygon = GeoJSON polygon coordinates.
 type MultiPolygon = { type: 'MultiPolygon'; coordinates: Polygon[] };
 
+/**
+ * The active world set: with `enlarged`, the variant countries (the six microstates,
+ * plus hosts whose true-size holes are stale under the bigger shapes) replace the same
+ * codes. Drawing and hit testing must both be fed the result of this one function,
+ * so what is drawn is always what is judged.
+ */
+export function activeWorld(data: WorldData, enlarged: boolean): { countries: Country[] } {
+  if (!enlarged) return { countries: data.countries };
+  const variants = new Map(data.enlargedMicrostates.map((c) => [c.code, c]));
+  return { countries: data.countries.map((c) => variants.get(c.code) ?? c) };
+}
+
 interface CountryMeta {
   bbox: [number, number, number, number]; // lon min, lat min, lon max, lat max
   area: number;
@@ -38,7 +50,10 @@ function metaOf(c: Country): CountryMeta {
 }
 
 /** The smallest containing country by spherical area, or null over ocean. */
-export function countryAt(data: WorldData, p: LonLat): Country | null {
+export function countryAt(
+  data: Pick<WorldData, 'countries'>,
+  p: LonLat,
+): Country | null {
   let best: Country | null = null;
   let bestArea = Infinity;
   for (const c of data.countries) {

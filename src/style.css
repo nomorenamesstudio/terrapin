@@ -57,3 +57,88 @@ body {
   text-shadow: 0 1px 2px #040d18;
   pointer-events: none;
 }
+
+/* ---- pins ---- */
+
+#pins {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#pins .pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 42px; /* 21px flag + 19px stick + 2px tip */
+  margin: -42px 0 0 -14px; /* bottom centre sits on the planted point */
+  transform-origin: 50% 100%;
+}
+
+#pins .pin .body {
+  position: absolute;
+  inset: 0;
+}
+
+#pins .pin .stick {
+  position: absolute;
+  bottom: 0;
+  left: 13px;
+  width: 2px;
+  height: 20px;
+  background: #e0d2b4;
+}
+
+#pins .pin img {
+  position: absolute;
+  bottom: 19px;
+  left: 0;
+  width: 28px;
+  height: 21px;
+  object-fit: contain; /* square CH/VA flags keep their aspect */
+}
+
+#pins .pin .body.bounce {
+  animation: pin-pop 300ms ease-out;
+}
+
+/* The flag in hand: fixed size at every zoom so it is always readable. The extra id
+   keeps this stronger than `#pins .pin`. */
+#pins #current-pin {
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, calc(-100% - 20px)) scale(2.5);
+}
+
+#flag-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 148px); /* just above the 105px flag in hand */
+  text-align: center;
+  color: #ffffff;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  text-shadow: 0 1px 2px #040d18;
+  pointer-events: none;
+}
+
+@keyframes pin-pop {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-10px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pins .pin .body.bounce {
+    animation: none; /* the JS guard already skips it; CSS belt for safety */
+  }
+}

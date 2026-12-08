@@ -43,6 +43,18 @@ describe('parseParams', () => {
   });
 });
 
+describe('RULES', () => {
+  it('ties microstate enlargement to the difficulty', () => {
+    expect(RULES.easy.enlargeMicrostates).toBe(true);
+    expect(RULES.normal.enlargeMicrostates).toBe(true);
+    expect(RULES.hard.enlargeMicrostates).toBe(false);
+    expect(RULES.easy.showBorders).toBe(true);
+    expect(RULES.hard.showBorders).toBe(false);
+    expect(RULES.easy.showPieceName).toBe(true);
+    expect(RULES.normal.showPieceName).toBe(false);
+  });
+});
+
 describe('run state', () => {
   it('sorts codes before shuffling, so input order never matters', () => {
     expect(startRun([...CODES].reverse(), 's', 0).order).toEqual(startRun(CODES, 's', 0).order);

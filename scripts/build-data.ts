@@ -199,27 +199,23 @@ async function main(): Promise<void> {
   const includedA3 = new Set<string>();
   const seen = new Map<string, string>(); // code -> name, to fail loudly on duplicates
   const dropped: string[] = [];
+  const rawForVariants = new Map<string, NEFeature>(); // raw features behind IT and the six
 
   const add = (fRaw: NEFeature): void => {
-    // Microstates are enlarged about their own centre so a phone can hit them;
-    // anything already wide enough is left alone (never shrink one).
-    let f = fRaw;
-    if (MICROSTATES.has(codeOf(f))) {
-      const d = diameterKm(f);
-      if (d < MIN_MICROSTATE_KM) f = scaled(f, MIN_MICROSTATE_KM / d);
-    }
-    const polygons = polygonsOf(f);
+    const polygons = polygonsOf(fRaw);
     if (polygons.length === 0) return; // feature with no usable land
-    const iso = codeOf(f);
-    const name = prop(f, 'NAME_LONG') || prop(f, 'NAME') || prop(f, 'ADMIN') || iso;
+    const iso = codeOf(fRaw);
+    const name = prop(fRaw, 'NAME_LONG') || prop(fRaw, 'NAME') || prop(fRaw, 'ADMIN') || iso;
     // A few fragments share an ISO code with their parent country (Baikonur Cosmodrome is
     // ISO KZ like Kazakhstan). In every source file the real country comes first, so the
     // first feature keeps the ISO code and later sharers fall back to a unique X- code.
     let code = iso;
-    if (seen.has(code)) code = `X-${prop(f, 'ADM0_A3')}`;
+    if (seen.has(code)) code = `X-${prop(fRaw, 'ADM0_A3')}`;
     if (seen.has(code)) throw new Error(`duplicate code ${code} for ${name}`);
     seen.set(code, name);
-    includedA3.add(prop(f, 'ADM0_A3'));
+    includedA3.add(prop(fRaw, 'ADM0_A3'));
+    // the base data is true size; the enlarged variants are rebuilt from these raws
+    if (code === 'IT' || MICROSTATES.has(code)) rawForVariants.set(code, fRaw);
     countries.push({ code, name, playable: PLAYABLE.has(code), polygons });
   };
 
@@ -263,34 +259,52 @@ async function main(): Promise<void> {
     add(f);
   }
 
-  // Host holes punched for the microstates at their original size are stale now that
-  // the shapes are larger: the host ring under the microstate must be solid land. Only
-  // holes inside the six are dropped; unrelated ones (Lesotho, Baikonur, Bir Tawil) stay.
-  const micros = countries.filter((c) => MICROSTATES.has(c.code));
+  // The enlarged set: the six microstates scaled about their own centre (from the raw
+  // features, before densify, so the 0.5 deg edge contract still holds after scaling),
+  // then the hosts whose true-size holes are stale under the larger shapes. Only those
+  // countries are stored; everything else is shared with the base world.
+  const variants: Country[] = [];
+  for (const code of MICROSTATES) {
+    const f = rawForVariants.get(code);
+    if (!f) continue;
+    const d = diameterKm(f);
+    if (d >= MIN_MICROSTATE_KM) continue; // already big enough: never shrink one
+    const polygons = polygonsOf(scaled(f, MIN_MICROSTATE_KM / d));
+    const base = countries.find((c) => c.code === code)!;
+    if (polygons.length > 0) variants.push({ ...base, polygons });
+  }
+  const enlargedGeos = variants.map((v) => ({
+    type: 'MultiPolygon' as const,
+    coordinates: v.polygons,
+  }));
   let holesRemoved = 0;
-  for (const host of countries) {
-    if (MICROSTATES.has(host.code)) continue;
-    for (const poly of host.polygons) {
-      for (let h = poly.length - 1; h >= 1; h--) {
+  for (const code of rawForVariants.keys()) {
+    if (MICROSTATES.has(code)) continue;
+    const base = countries.find((c) => c.code === code)!;
+    const polygons = base.polygons.map((poly) => {
+      if (poly.length <= 1) return poly;
+      const kept = [poly[0]];
+      for (let h = 1; h < poly.length; h++) {
         const ring = poly[h];
         const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length;
         const cy = ring.reduce((n, p) => n + p[1], 0) / ring.length;
         if (
-          micros.some((m) =>
-            geoContains({ type: 'MultiPolygon', coordinates: m.polygons }, [cx, cy]),
+          !enlargedGeos.some((g) =>
+            geoContains(g as Parameters<typeof geoContains>[0], [cx, cy]),
           )
-        ) {
-          poly.splice(h, 1); // the outer ring stays at index 0
-          holesRemoved++;
-        }
+        )
+          kept.push(ring); // unrelated holes (Lesotho, Baikonur, Bir Tawil) stay
+        else holesRemoved++;
       }
-    }
+      return kept;
+    });
+    variants.push({ ...base, polygons });
   }
 
   for (const code of PLAYABLE)
     if (!seen.has(code)) throw new Error(`missing playable country ${code}`);
 
-  const world: WorldData = { countries };
+  const world: WorldData = { countries, enlargedMicrostates: variants };
   const json = JSON.stringify(world);
   await mkdir('public/data', { recursive: true });
   await writeFile('public/data/europe.json', json);
@@ -301,23 +315,28 @@ async function main(): Promise<void> {
   );
   const raw = Buffer.byteLength(json);
   const gz = gzipSync(json, { level: 9 }).length;
-  const microSizes = micros
-    .map((m) => {
-      const d =
-        2 *
-        Math.sqrt(
-          (geoArea({ type: 'MultiPolygon', coordinates: m.polygons }) * EARTH_RADIUS_KM ** 2) /
-            Math.PI,
-        );
-      return `${m.code} ${d.toFixed(1)} km`;
+  const sizeOf = (c: Country): string => {
+    const d =
+      2 *
+      Math.sqrt(
+        (geoArea({ type: 'MultiPolygon', coordinates: c.polygons }) * EARTH_RADIUS_KM ** 2) /
+          Math.PI,
+      );
+    return d.toFixed(1);
+  };
+  const microSizes = [...MICROSTATES]
+    .map((code) => {
+      const trueSize = sizeOf(countries.find((c) => c.code === code)!);
+      const big = variants.find((c) => c.code === code);
+      return `${code} ${trueSize}/${big ? sizeOf(big) : trueSize} km`;
     })
     .join(', ');
   console.log(
     `europe.json: ${countries.length} countries (${countries.filter((c) => c.playable).length} playable), ${points} points`,
   );
   if (dropped.length > 0) console.log(`dropped as overlapping _ukr Cyprus: ${dropped.join(', ')}`);
-  console.log(`microstates: ${microSizes}`);
-  console.log(`stale microstate holes removed: ${holesRemoved}`);
+  console.log(`microstates (true/enlarged km): ${microSizes}`);
+  console.log(`variant countries: ${variants.length}, stale host holes dropped there: ${holesRemoved}`);
   console.log(`size: ${(raw / 1e6).toFixed(1)} MB raw, ${(gz / 1e6).toFixed(2)} MB gzipped`);
 }
 
