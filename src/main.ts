@@ -172,6 +172,9 @@ async function main(): Promise<void> {
     () => globe.getView(),
     (v) => {
       globe.setView(v);
+      // every camera change during a run is recorded (rate-limited), not just commits,
+      // so a replay has the run's whole camera movement
+      if (run && run.finishedMs === null) recorder.view(performance.now() - run.startedAt, v);
       requestRender();
     },
     onCommit,
@@ -196,6 +199,7 @@ async function main(): Promise<void> {
         finishedMs: run ? run.finishedMs : null,
         borders: rules.showBorders,
         enlarged: rules.enlargeMicrostates,
+        recordedViews: recorder.size().views,
       }),
     };
   }

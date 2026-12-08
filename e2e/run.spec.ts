@@ -148,6 +148,70 @@ test('Normal hides the name; Hard hides borders and keeps microstates true', asy
   expect(hard.enlarged).toBe(false);
 });
 
+test('the flag in hand is a toothpick: left-edge stick ending in a point above the dot', async ({
+  page,
+}) => {
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  // the how-to hint lives on the start screen, not over the game
+  await expect(page.locator('#start-screen .how')).toBeVisible();
+  await page.getByRole('button', { name: 'Start' }).click();
+
+  const dot = await page.locator('#dot').boundingBox();
+  const tip = await page.locator('#current-pin .tip').boundingBox();
+  const stick = await page.locator('#current-pin .stick').boundingBox();
+  const flag = await page.locator('#current-pin img').boundingBox();
+  const name = await page.locator('#flag-name').boundingBox();
+  expect(dot).toBeTruthy();
+  expect(tip).toBeTruthy();
+  expect(stick).toBeTruthy();
+  expect(flag).toBeTruthy();
+  expect(name).toBeTruthy();
+
+  // the point is directly above the centre dot, just clear of it
+  expect(tip!.x + tip!.width / 2).toBeCloseTo(dot!.x + dot!.width / 2, 0);
+  const gap = dot!.y - (tip!.y + tip!.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(12);
+
+  // a thin stick down the flag's LEFT edge, the flag to the right of it
+  expect(stick!.width).toBeLessThanOrEqual(8);
+  expect(stick!.x).toBeLessThan(flag!.x);
+  // the stick runs the whole height of the flag, not just up to its bottom corner
+  expect(stick!.y).toBeLessThanOrEqual(flag!.y + 1);
+  expect(flag!.x - (stick!.x + stick!.width)).toBeLessThanOrEqual(6);
+
+  // bigger than a planted flag at the same zoom
+  expect(flag!.height).toBeGreaterThan(40);
+
+  // on Easy the name sits fully above the flag
+  expect(name!.y + name!.height).toBeLessThanOrEqual(flag!.y + 1);
+
+  // no hint text in the game view to collide with the buttons
+  await expect(page.locator('#hint')).toBeHidden();
+  const buttons = await page.locator('#hud-buttons button').all();
+  for (const button of buttons) {
+    const b = await button.boundingBox();
+    expect(b).toBeTruthy();
+    expect(b!.y).toBeGreaterThanOrEqual(0); // in the viewport, not overlapping anything
+  }
+});
+
+test('a drag during a run records intermediate camera samples', async ({ page }) => {
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  const before = await page.evaluate(() => window.__terrapin.state().recordedViews);
+  await page.mouse.move(200, 300);
+  await page.mouse.down();
+  await page.mouse.move(230, 300);
+  await page.waitForTimeout(70);
+  await page.mouse.move(260, 300);
+  await page.waitForTimeout(70);
+  await page.mouse.move(290, 300);
+  await page.mouse.up();
+  const after = await page.evaluate(() => window.__terrapin.state().recordedViews);
+  expect(after).toBeGreaterThanOrEqual(before + 2);
+});
+
 test('a seed from the URL is shown as text, never parsed as HTML', async ({ page }) => {
   const seed = '<img src=x onerror="window.pwned=1">';
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);

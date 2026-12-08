@@ -19,6 +19,7 @@ export function createRecorder(): {
   view(t: number, v: View): void;
   commit(t: number, hit: string | null): void;
   finish(seed: string, level: Level, totalMs: number): Replay;
+  size(): { views: number; commits: number };
 } {
   const views: Replay['views'] = [];
   const commits: Replay['commits'] = [];
@@ -45,6 +46,9 @@ export function createRecorder(): {
     },
     finish(seed, level, totalMs) {
       return { v: 1, seed, level, totalMs, views, commits };
+    },
+    size() {
+      return { views: views.length, commits: commits.length };
     },
   };
 }

@@ -46,29 +46,34 @@ export function createPins(globe: PinGlobe): {
   layer.id = 'pins';
   root.append(layer);
 
-  // Planted pins: the box is the stick column; the flag hangs to its right.
-  const makePin = (code: string): HTMLElement => {
+  // Planted pins: the box is the stick column; the flag hangs to its right. The flag in
+  // hand is the same toothpick, only bigger, and it shows the point it will land on.
+  const makePin = (code: string | null, withTip: boolean): HTMLElement => {
     const el = document.createElement('div');
     el.className = 'pin';
-    el.innerHTML = '<div class="body"><div class="stick"></div></div>';
-    el.querySelector('.body')!.append(flagImage(code, ''));
+    const body = document.createElement('div');
+    body.className = 'body';
+    const stick = document.createElement('div');
+    stick.className = 'stick';
+    body.append(stick);
+    if (withTip) {
+      const tip = document.createElement('div');
+      tip.className = 'tip';
+      body.append(tip);
+    }
+    if (code) body.append(flagImage(code, ''));
+    el.append(body);
     return el;
   };
 
-  // The flag in hand: flag plus a pointed tip aimed at the centre dot.
-  const current = document.createElement('div');
+  const current = makePin('', true);
   current.id = 'current-pin';
-  const currentBody = document.createElement('div');
-  currentBody.className = 'body';
-  const currentTip = document.createElement('div');
-  currentTip.className = 'tip';
-  currentBody.append(currentTip); // the flag image is inserted before this on set
-  current.append(currentBody);
+  const currentBody = current.querySelector<HTMLElement>('.body')!;
+  let currentImg: HTMLImageElement | null = null;
   const nameEl = document.createElement('div');
   nameEl.id = 'flag-name';
   layer.append(current, nameEl);
 
-  let currentImg: HTMLImageElement | null = null;
   const planted: { at: LonLat; el: HTMLElement }[] = [];
 
   const clearAll = (): void => {
@@ -92,12 +97,13 @@ export function createPins(globe: PinGlobe): {
       }
       currentImg?.remove(); // a fresh element: no stale raster of the previous flag
       currentImg = flagImage(code, name ?? '');
-      currentBody.append(currentImg, currentTip); // flag above, tip pointing at the dot
+      const tip = current.querySelector('.tip')!;
+      currentBody.insertBefore(currentImg, tip); // flag above the tip, stick on the left
       current.style.display = '';
       nameEl.textContent = name ?? '';
     },
     plant(code, at) {
-      const el = makePin(code);
+      const el = makePin(code, false);
       layer.append(el);
       planted.push({ at, el });
     },

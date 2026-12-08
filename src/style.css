@@ -46,18 +46,6 @@ body {
   pointer-events: none;
 }
 
-#hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 12px;
-  text-align: center;
-  color: var(--c-text-dim);
-  font: 12px/1.4 system-ui, sans-serif;
-  text-shadow: 0 1px 2px var(--c-backdrop);
-  pointer-events: none;
-}
-
 /* ---- HUD ---- */
 
 #hud {
@@ -152,7 +140,7 @@ button[aria-pressed='true'] {
   bottom: 0;
   left: 0;
   width: 2px;
-  height: 20px;
+  height: 41px; /* up to the top of the flag */
   background: var(--c-stick);
 }
 
@@ -168,31 +156,39 @@ button[aria-pressed='true'] {
   animation: pin-pop 300ms ease-out;
 }
 
-/* The flag in hand: a big readable flag with a pointed tip aimed at the centre dot,
-   always above every planted flag. */
+/* The flag in hand: the same toothpick as a planted pin, only bigger, and its point
+   is showing — it ends just above the centre dot, on the dot's own x. */
 #pins #current-pin {
   position: absolute;
   left: 50%;
-  top: calc(50% - 6px); /* the tip ends 2 px above the dot instead of hiding it */
-  transform: translate(-50%, -100%);
+  top: calc(50% - 47px); /* 41 px body + 6 px clears the point above the dot */
+  width: 2px;
+  height: 41px;
+  margin: 0 0 0 -1px; /* beat the planted .pin margin: the column's bottom-centre is on the dot's x */
   z-index: 5;
 }
 
 #pins #current-pin .body {
-  position: static;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  position: absolute;
+  inset: 0;
   transform: scale(2.5);
   transform-origin: 50% 100%;
 }
 
-#pins #current-pin .tip {
+#pins .pin .tip {
+  position: absolute;
+  bottom: 0;
+  left: 0; /* as wide as the stick: a sharpened toothpick, not an arrowhead */
   width: 0;
   height: 0;
-  border-left: 7px solid transparent;
-  border-right: 7px solid transparent;
-  border-top: 10px solid var(--c-stick);
+  border-left: 1px solid transparent;
+  border-right: 1px solid transparent;
+  border-top: 8px solid var(--c-stick);
+}
+
+#pins #current-pin .stick {
+  bottom: 8px; /* the stick runs into its point */
+  height: 33px;
 }
 
 #pins #current-pin img {
@@ -204,7 +200,7 @@ button[aria-pressed='true'] {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(50% - 96px); /* just above the flag in hand */
+  top: calc(50% - 132px); /* fully above the flag in hand */
   text-align: center;
   color: var(--c-text);
   font: 600 14px/1.2 system-ui, sans-serif;
@@ -278,6 +274,11 @@ button[aria-pressed='true'] {
   margin: 0 0 12px;
   font: var(--font-ui);
   font-weight: 400;
+}
+
+#start-screen .how {
+  color: var(--c-text-dim);
+  font: 400 12px/1.5 system-ui, sans-serif;
 }
 
 #end-time {

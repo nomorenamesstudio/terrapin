@@ -29,6 +29,7 @@ export function createStartScreen(opts: {
       </div>
       <p id="start-best"></p>
       <p id="start-seed">Seed: <output></output></p>
+      <p class="how">Drag to aim &middot; pinch or scroll to zoom &middot; tap or Space to commit &middot; R restarts</p>
       <button id="btn-start" type="button">Start</button>
     </div>`;
   // the seed comes from the URL: text only, never HTML
