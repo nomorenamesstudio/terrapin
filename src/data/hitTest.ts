@@ -16,7 +16,7 @@ export function activeWorld(data: WorldData, enlarged: boolean): { countries: Co
   return { countries: data.countries.map((c) => variants.get(c.code) ?? c) };
 }
 
-interface CountryMeta {
+export interface CountryMeta {
   bbox: [number, number, number, number]; // lon min, lat min, lon max, lat max
   area: number;
 }
@@ -25,7 +25,12 @@ interface CountryMeta {
 // can be derived once and cached per object.
 const meta = new WeakMap<Country, CountryMeta>();
 
-function metaOf(c: Country): CountryMeta {
+/** Seeds the cache with metadata computed off the main thread. */
+export function setCountryMeta(c: Country, m: CountryMeta): void {
+  meta.set(c, m);
+}
+
+export function countryMeta(c: Country): CountryMeta {
   let m = meta.get(c);
   if (!m) {
     let minX = 180;
@@ -57,7 +62,7 @@ export function countryAt(
   let best: Country | null = null;
   let bestArea = Infinity;
   for (const c of data.countries) {
-    const m = metaOf(c);
+    const m = countryMeta(c);
     const [minX, minY, maxX, maxY] = m.bbox;
     if (p[0] < minX || p[0] > maxX || p[1] < minY || p[1] > maxY) continue; // bbox prefilter
     if (m.area >= bestArea) continue; // can never beat the current best

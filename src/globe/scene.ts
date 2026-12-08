@@ -9,9 +9,9 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
 import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
-import { chunkBorders, detailedBorders, overviewBorders } from './borders';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
+import type { BorderData, LandSetData, MeshData, PreparedGeometry } from './prepare';
 import type { Country, LonLat, View, WorldData } from '../types';
 
 const SPACE = '#02040a';
@@ -42,6 +42,7 @@ const MICRO_BORDER_LIFT = 1.0003;
 export function createGlobe(
   canvas: HTMLCanvasElement,
   data: WorldData,
+  prepared: PreparedGeometry,
 ): {
   setView(v: View): void;
   getView(): View;
@@ -87,7 +88,8 @@ export function createGlobe(
   // The starry sky is the scene background (equirectangular canvas), not a sphere:
   // a background never fights the depth range, so the tight near/far planes below
   // cannot clip it away.
-  scene.background = starTexture();
+  const stars = starTexture();
+  scene.background = stars;
 
   // Depth span is set per frame from the zoom (near/far hug the visible surface),
   // which keeps land-over-ocean precise at the limb without a log depth buffer.
@@ -130,18 +132,42 @@ export function createGlobe(
     };
   };
 
-  const loader = new THREE.TextureLoader();
-  // Textures arrive after the first frame: each one marks the scene dirty, and `ready`
-  // lets the caller draw then. A failed load resolves too, so the game never hangs.
+  // Terrain JPEGs are fetched and decoded in a worker, then each texture is uploaded
+  // in its own task; `ready` resolves when that is done. A failed load resolves too,
+  // so the game never hangs. createImageBitmap keeps JPEG decode out of texImage2D.
   const loads: Promise<void>[] = [];
+  const loadBitmap = (url: string): Promise<ImageBitmap> =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./texture.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      worker.onmessage = (event: MessageEvent<{ ok: boolean; bitmap?: ImageBitmap; error?: string }>) => {
+        worker.terminate();
+        if (event.data.ok && event.data.bitmap) resolve(event.data.bitmap);
+        else reject(new Error(event.data.error ?? 'texture decode failed'));
+      };
+      worker.onerror = (event) => {
+        worker.terminate();
+        reject(new Error(event.message || 'texture worker failed'));
+      };
+      worker.postMessage({ url: new URL(url, document.baseURI).href });
+    });
   const load = (url: string): THREE.Texture => {
     let done = (): void => {};
     loads.push(new Promise<void>((resolve) => (done = resolve)));
+    const texture = new THREE.Texture();
     const finish = (): void => {
+      texture.needsUpdate = true;
       dirty = true;
       done();
     };
-    return loader.load(url, finish, undefined, finish);
+    void loadBitmap(url)
+      .then((bitmap) => {
+        texture.image = bitmap;
+        finish();
+      })
+      .catch(finish);
+    return texture;
   };
   const landTexture = load(LAND_TEX);
   const oceanTexture = load(OCEAN_TEX);
@@ -151,9 +177,10 @@ export function createGlobe(
   }
 
   // Warm glow at the rim: a billboard behind the globe, occluded by it.
+  const glowTex = glowTexture();
   const glow = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: glowTexture(),
+      map: glowTex,
       transparent: true,
       depthWrite: false,
     }),
@@ -174,7 +201,13 @@ export function createGlobe(
   // world draws in one call. Borders are fat lines: one merged geometry per zoom band
   // for far views, and detailed sets split into 10 degree cells so the frustum culls
   // the far side and off-screen coasts. The variant set replaces the base by visibility.
-  type BorderObjects = { bands: LineSegments2[]; detail: LineSegments2[] };
+  type BorderObjects = {
+    bands: LineSegments2[];
+    detail: LineSegments2[] | null; // built on first close zoom, not during load
+    segments: Float32Array[];
+    lift: number;
+    renderOrder: number;
+  };
   type LandSet = {
     land: THREE.Mesh;
     micro: THREE.Mesh;
@@ -191,38 +224,42 @@ export function createGlobe(
     scene.add(line);
     return line;
   };
-  const buildBorders = (countries: Country[], lift: number, renderOrder: number): BorderObjects => {
-    const bands = BORDER_BANDS.map(({ tolerance }) =>
-      fatLine(overviewBorders(countries, tolerance), lift, renderOrder),
-    );
-    const detail = [...chunkBorders(detailedBorders(countries)).values()].map((segments) =>
-      fatLine(segments, lift, renderOrder),
-    );
-    return { bands, detail };
+  const meshFrom = (m: MeshData): THREE.Mesh => {
+    const buf = new THREE.BufferGeometry();
+    buf.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    buf.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+    buf.setAttribute('play', new THREE.BufferAttribute(m.play, 1));
+    buf.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    return new THREE.Mesh(buf, landMaterial(landTexture));
   };
-  const buildSet = (countries: Country[]): LandSet => {
-    const plain: Country[] = [];
-    const micro: Country[] = [];
-    for (const c of countries) (MICROSTATES.has(c.code) ? micro : plain).push(c);
-    const land = mergedMesh(plain, landTexture);
-    const landMicro = mergedMesh(micro, landTexture);
+  const borderObjects = (
+    data: BorderData,
+    lift: number,
+    renderOrder: number,
+  ): BorderObjects => ({
+    bands: data.bands.map((segments) => fatLine(segments, lift, renderOrder)),
+    detail: null,
+    segments: data.detail,
+    lift,
+    renderOrder,
+  });
+  const buildSet = (set: LandSetData): LandSet => {
+    const land = meshFrom(set.land);
+    const landMicro = meshFrom(set.micro);
     landMicro.scale.setScalar(MICRO_LIFT);
     scene.add(land, landMicro);
     return {
       land,
       micro: landMicro,
-      borders: buildBorders(plain, BORDER_LIFT, 3),
-      microBorders: buildBorders(micro, MICRO_BORDER_LIFT, 4),
+      borders: borderObjects(set.borders, BORDER_LIFT, 3),
+      microBorders: borderObjects(set.microBorders, MICRO_BORDER_LIFT, 4),
     };
   };
-  const baseSet = buildSet(data.countries);
+  const baseSet = buildSet(prepared.base);
   const variantByCode = new Map(data.enlargedMicrostates.map((c) => [c.code, c]));
   // The variant set: identical world except the countries listed in
   // enlargedMicrostates (the six microstates, plus Italy's holes removed).
-  const variantSet =
-    data.enlargedMicrostates.length > 0
-      ? buildSet(data.countries.map((c) => variantByCode.get(c.code) ?? c))
-      : null;
+  const variantSet = prepared.variant ? buildSet(prepared.variant) : null;
   // The variant land set: same countries except the six microstates (enlarged) and
   // Italy (holes removed). Everything else shares geometry with the base set, but
   // merging only needs the differing countries drawn from the same data.
@@ -234,13 +271,17 @@ export function createGlobe(
     return variantByCode.get(code) ?? data.countries.find((c) => c.code === code);
   };
 
+  const ensureDetail = (group: BorderObjects): LineSegments2[] =>
+    (group.detail ??= group.segments.map((segments) =>
+      fatLine(segments, group.lift, group.renderOrder),
+    ));
   const objectsOf = (set: LandSet): THREE.Object3D[] => [
     set.land,
     set.micro,
     ...set.borders.bands,
-    ...set.borders.detail,
+    ...(set.borders.detail ?? []),
     ...set.microBorders.bands,
-    ...set.microBorders.detail,
+    ...(set.microBorders.detail ?? []),
   ];
   const bandFor = (zoom: number): number => BORDER_BANDS.findIndex((b) => zoom >= b.minZoom);
   let bordersVisible = true;
@@ -251,9 +292,11 @@ export function createGlobe(
     if (inactive) for (const obj of objectsOf(inactive)) obj.visible = false;
     active.land.visible = true;
     active.micro.visible = true;
+    const showDetail = bordersVisible && borderBand === -1;
     for (const group of [active.borders, active.microBorders]) {
       group.bands.forEach((line, i) => (line.visible = bordersVisible && i === borderBand));
-      for (const line of group.detail) line.visible = bordersVisible && borderBand === -1;
+      if (showDetail) for (const line of ensureDetail(group)) line.visible = true;
+      else if (group.detail) for (const line of group.detail) line.visible = false;
     }
     dirty = true;
   };
@@ -341,7 +384,15 @@ export function createGlobe(
       renderer.render(scene, camera);
       dirty = false;
     },
-    ready: Promise.all(loads).then(() => undefined),
+    // Upload each texture in its own task: a single render with both freshly decoded
+    // 4k maps is a multi-hundred-ms main-thread task on a throttled phone.
+    ready: (async () => {
+      await Promise.all(loads);
+      for (const texture of [stars, glowTex, landTexture, oceanTexture]) {
+        if (texture.image) renderer.initTexture(texture);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    })(),
     snapshot(): string {
       renderer.render(scene, camera);
       return canvas.toDataURL('image/png');

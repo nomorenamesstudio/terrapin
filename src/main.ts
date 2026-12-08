@@ -1,4 +1,5 @@
 import { activeWorld, countryAt } from './data/hitTest';
+import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
 import { RULES, parseParams } from './game/rules';
@@ -7,7 +8,7 @@ import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
 import { loadBest, saveBest } from './game/storage';
-import type { Country, Level, View, WorldData } from './types';
+import type { Country, Level, View } from './types';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { buildCard } from './ui/share';
@@ -24,9 +25,9 @@ const randomSeed = (): string =>
 async function main(): Promise<void> {
   const app = document.querySelector<HTMLElement>('#app')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#globe')!;
-  const response = await fetch('./data/europe.json');
-  if (!response.ok) throw new Error(`map data: HTTP ${response.status}`);
-  const data = (await response.json()) as WorldData;
+  const { data, geometry } = await loadWorld(
+    new URL('data/europe.json', document.baseURI).href,
+  );
 
   const params = parseParams(location.search);
   let level = params.level;
@@ -34,7 +35,7 @@ async function main(): Promise<void> {
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
 
-  const globe = createGlobe(canvas, data);
+  const globe = createGlobe(canvas, data, geometry);
   // One source of truth for shapes: the same rules flag feeds drawing and judging.
   let active: { countries: Country[] } = activeWorld(data, rules.enlargeMicrostates);
   const applyLevel = (): void => {
@@ -421,13 +422,12 @@ async function main(): Promise<void> {
     };
   }
 
+  // Texture uploads are sliced inside ready; only then draw the first full frame and
+  // reveal the (still empty) start screen.
+  await globe.ready;
   globe.render();
   pins.update();
-  void globe.ready.then(() => {
-    globe.render();
-    pins.update();
-    document.querySelector('#loader')?.remove();
-  });
+  document.querySelector('#loader')?.remove();
 }
 
 main().catch((error: unknown) => {
