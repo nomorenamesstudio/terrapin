@@ -20,6 +20,7 @@ const reducedMotion = (): boolean =>
 const CLOTH_H = 54;
 const PIN_H = 120;
 const TIP_X = 3;
+const RES = 3; // canvas pixels per CSS px: sharp on phone screens
 const SQUARE = ['ch', 'va'];
 
 // Planted pin cloth height at a given zoom: readable up close, small when surveying.
@@ -55,9 +56,9 @@ function drawPin(x: CanvasRenderingContext2D, raster: HTMLCanvasElement): void {
 
   x.save();
   x.shadowColor = '#0009';
-  x.shadowBlur = 8;
-  x.shadowOffsetX = 4;
-  x.shadowOffsetY = 5;
+  x.shadowBlur = 8 * RES; // shadows ignore the canvas transform
+  x.shadowOffsetX = 4 * RES;
+  x.shadowOffsetY = 5 * RES;
   const wood = x.createLinearGradient(TIP_X - 3, 0, TIP_X + 3, 0);
   wood.addColorStop(0, '#8a6234');
   wood.addColorStop(0.45, '#f0d29b');
@@ -74,24 +75,25 @@ function drawPin(x: CanvasRenderingContext2D, raster: HTMLCanvasElement): void {
   x.restore();
 
   const cloth = document.createElement('canvas');
-  cloth.width = w;
-  cloth.height = CLOTH_H + 12;
+  cloth.width = w * RES;
+  cloth.height = (CLOTH_H + 12) * RES;
   const g = cloth.getContext('2d')!;
-  for (let i = 0; i < w; i++) {
+  g.scale(RES, RES);
+  for (let i = 0; i < w; i += 1 / RES) {
     const t = i / w;
     const dy = 6 + Math.sin(t * 7.5) * 4.5 * t;
     const slope = Math.cos(t * 7.5) * Math.min(1, t * 2);
-    g.drawImage(raster, t * raster.width, 0, raster.width / w, raster.height, i, dy, 1.4, CLOTH_H);
+    g.drawImage(raster, t * raster.width, 0, raster.width / (w * RES), raster.height, i, dy, 1.4 / RES, CLOTH_H);
     g.globalCompositeOperation = 'source-atop';
     g.fillStyle = slope > 0 ? `rgba(0,0,0,${0.28 * slope})` : `rgba(255,255,255,${-0.2 * slope})`;
-    g.fillRect(i, dy, 1, CLOTH_H);
+    g.fillRect(i, dy, 1 / RES, CLOTH_H);
     g.globalCompositeOperation = 'source-over';
   }
   x.save();
   x.shadowColor = '#0008';
-  x.shadowBlur = 10;
-  x.shadowOffsetY = 5;
-  x.drawImage(cloth, TIP_X + 2, 4);
+  x.shadowBlur = 10 * RES;
+  x.shadowOffsetY = 5 * RES;
+  x.drawImage(cloth, TIP_X + 2, 4, w, CLOTH_H + 12);
   x.restore();
 }
 
@@ -102,9 +104,11 @@ function pinUrl(code: string): Promise<string> {
   const done = flagRaster(code).then((raster) => {
     const w = Math.round((CLOTH_H * raster.width) / raster.height);
     const c = document.createElement('canvas');
-    c.width = w + 6;
-    c.height = PIN_H;
-    drawPin(c.getContext('2d')!, raster);
+    c.width = (w + 6) * RES;
+    c.height = PIN_H * RES;
+    const x = c.getContext('2d')!;
+    x.scale(RES, RES);
+    drawPin(x, raster);
     return c.toDataURL('image/png');
   });
   pinCache.set(code, done);

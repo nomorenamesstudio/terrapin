@@ -3,6 +3,7 @@
 // is normalised onto the sphere. Boundary edges are never split: they carry the rings
 // that the hit test judges, so the drawn outline is exactly the judged outline.
 import earcut from 'earcut';
+import { SphereGeometry } from 'three';
 import type { Country, LonLat } from '../types';
 
 const DEG = Math.PI / 180;
@@ -14,6 +15,12 @@ export function lonLatToVec(p: LonLat): [number, number, number] {
   const lon = p[0] * DEG;
   const cosLat = Math.cos(lat);
   return [cosLat * Math.sin(lon), Math.sin(lat), cosLat * Math.cos(lon)];
+}
+
+// three's sphere puts image longitude L at world longitude L+90; turn it back so the
+// ocean map lines up with lonLatToVec and the land meshes.
+export function oceanGeometry(radius: number): SphereGeometry {
+  return new SphereGeometry(radius, 96, 48).rotateY(-Math.PI / 2);
 }
 
 export function vecToLonLat(v: [number, number, number]): LonLat {

@@ -5,7 +5,7 @@
 // [view.lon, view.lat] and the hit test needs no raycast.
 import * as THREE from 'three';
 import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
-import { buildCountryMesh, lonLatToVec } from './mesh';
+import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { MICROSTATES } from '../types';
 import type { Country, LonLat, View, WorldData } from '../types';
 
@@ -86,7 +86,7 @@ export function createGlobe(
   // Ocean just under the land so the two never fight for depth.
   scene.add(
     new THREE.Mesh(
-      new THREE.SphereGeometry(0.999, 96, 48),
+      oceanGeometry(0.999),
       new THREE.MeshBasicMaterial({ map: oceanTexture }),
     ),
   );

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TONE, WATER } from '../scripts/build-texture.ts';
-import { buildCountryMesh } from '../src/globe/mesh';
+import * as THREE from 'three';
+import { TONE, WATER, spread } from '../scripts/build-texture.ts';
+import { buildCountryMesh, oceanGeometry, vecToLonLat } from '../src/globe/mesh';
 import type { WorldData } from '../src/types';
 
 const world: WorldData = JSON.parse(
@@ -87,5 +88,30 @@ describe('mesh uvs', () => {
             bestV = 0.5 + p[1] / 180;
           }
     expect(bestV).toBeGreaterThan(0.9); // Svalbard is near the top of the map
+  });
+});
+
+describe('texture alignment', () => {
+  it('wraps the ocean sphere so every point samples its own lon/lat', () => {
+    const g = oceanGeometry(0.999);
+    const pos = g.getAttribute('position');
+    const uv = g.getAttribute('uv');
+    let checked = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(pos, i).normalize();
+      const [lon, lat] = vecToLonLat([v.x, v.y, v.z]);
+      if (Math.abs(lat) > 80 || Math.abs(lon) > 170) continue; // poles and seam
+      expect(uv.getX(i) * 360 - 180).toBeCloseTo(lon, 3);
+      expect(uv.getY(i) * 180 - 90).toBeCloseTo(lat, 3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('spreads kept colours into the other pixels, so coasts show no foreign colour', () => {
+    // 3x1 image: one kept pixel, two to be replaced
+    const px = Buffer.from([10, 20, 30, 0, 0, 0, 0, 0, 0]);
+    spread(px, [true, false, false], 3, 1, 1, [9, 9, 9]);
+    expect([...px]).toEqual([10, 20, 30, 10, 20, 30, 9, 9, 9]);
   });
 });

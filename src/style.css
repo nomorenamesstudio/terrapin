@@ -162,6 +162,7 @@ button[aria-pressed='true'] {
 
 #pins .pin img {
   display: block;
+  height: 120px; /* the canvas is 3x; width follows */
 }
 
 #pins #current-pin {
@@ -174,6 +175,7 @@ button[aria-pressed='true'] {
 
 #pins #current-pin img {
   display: block;
+  height: 120px;
 }
 
 #pins #current-pin.bounce {
