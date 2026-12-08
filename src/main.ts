@@ -10,17 +10,25 @@ import type { Country, Level, View, WorldData } from './types';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createGlobe } from './globe/scene';
-import '@fontsource/alegreya-sans/500.css';
-import '@fontsource/alegreya-sans/800.css';
+import '@fontsource/fraunces/latin-800.css';
+import '@fontsource/figtree/latin-500.css';
+import '@fontsource/figtree/latin-600.css';
+import '@fontsource/figtree/latin-800.css';
 import './style.css';
+
+const randomSeed = (): string =>
+  (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 16);
 
 async function main(): Promise<void> {
   const app = document.querySelector<HTMLElement>('#app')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#globe')!;
   const data = (await (await fetch('./data/europe.json')).json()) as WorldData;
 
-  let { seed, level } = parseParams(location.search, new Date());
+  const params = parseParams(location.search);
+  let level = params.level;
   let rules = RULES[level];
+  let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
+  let started = 0;
 
   const globe = createGlobe(canvas, data);
   // One source of truth for shapes: the same rules flag feeds drawing and judging.
@@ -41,17 +49,25 @@ async function main(): Promise<void> {
   const pins = createPins(globe);
   const hud = createHud({ onRestart: () => restart() });
   const startScreen = createStartScreen({
-    seed,
     level,
     bestTexts: {
       easy: bestText('easy'),
-      normal: bestText('normal'),
+      medium: bestText('medium'),
       hard: bestText('hard'),
     },
     onChooseLevel: chooseLevel,
     onStart: start,
   });
-  const endScreen = createEndScreen({ onRestart: () => restart(), onNewOrder: () => newOrder() });
+  const endScreen = createEndScreen({
+    onPlayAgain: () => restart(),
+    shareUrl: () => {
+      const url = new URL(location.href);
+      url.search = '';
+      url.searchParams.set('seed', seed);
+      url.searchParams.set('level', level);
+      return url.toString();
+    },
+  });
 
   function bestText(forLevel: Level): string | null {
     const best = loadBest(forLevel);
@@ -83,14 +99,16 @@ async function main(): Promise<void> {
   };
 
   function start(): void {
+    if (started > 0) seed = randomSeed(); // every new run shuffles a new order
+    started += 1;
+    writeUrl();
     startScreen.hide();
     endScreen.hide();
     hud.show();
     run = startRun(codes, seed, performance.now());
     recorder = createRecorder();
     showFlag(run.order[run.index]);
-    hud.setFlagsLeft(TOTAL - run.index);
-    hud.setLastSplit('');
+    hud.setCount(0, TOTAL);
     tick();
     clearInterval(timer);
     timer = setInterval(tick, 100);
@@ -102,13 +120,6 @@ async function main(): Promise<void> {
     start();
   }
 
-  function newOrder(): void {
-    seed = Math.random().toString(36).slice(2, 10);
-    writeUrl();
-    globe.reset();
-    start();
-  }
-
   function chooseLevel(next: Level): void {
     level = next;
     rules = RULES[level];
@@ -117,14 +128,18 @@ async function main(): Promise<void> {
     startScreen.setBestText(level, bestText(level));
   }
 
+  // A shared link's seed stays in the address bar only until its run starts; after that
+  // a reload must shuffle anew. Seeds otherwise appear only in share links.
   function writeUrl(): void {
-    history.replaceState(null, '', `?seed=${encodeURIComponent(seed)}&level=${level}`);
+    const query = new URLSearchParams({ level });
+    if (started === 0 && params.seed !== null) query.set('seed', params.seed);
+    history.replaceState(null, '', `?${query}`);
   }
 
   function finish(): void {
     clearInterval(timer);
     tick();
-    hud.setFlagsLeft(0);
+    hud.setCount(TOTAL, TOTAL);
     const replay = recorder.finish(seed, level, run!.finishedMs!);
     const newBest = saveBest(replay);
     showFlag(null);
@@ -155,12 +170,7 @@ async function main(): Promise<void> {
         finish();
       } else {
         showFlag(run.order[run.index]);
-        hud.setFlagsLeft(TOTAL - run.index);
-        if (run.splits.length > 0) {
-          const last = run.splits[run.splits.length - 1];
-          const at = (run.splits.length - 1) * 10 + 10;
-          hud.setLastSplit(`${at} flags ${formatTime(last)}`);
-        }
+        hud.setCount(run.index, TOTAL);
       }
     } else {
       pins.bounce();

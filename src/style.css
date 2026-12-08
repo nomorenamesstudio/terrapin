@@ -1,13 +1,17 @@
 :root {
   --c-space: #02040a;
-  --c-parchment: #f1e3c2;
-  --c-ink: #2b2013;
-  --c-ink-dim: #6b573a;
-  --c-brick: #c4462c;
-  --c-brick-text: #8f3a20; /* brick, dark enough for AA text on parchment (5.5:1) */
-  --c-chip-edge: #d8c49a; /* hairline that separates buttons from the parchment panel */
+  --c-cream: #f6ead0;
+  --c-yellow: #ffb020;
+  --c-ink: #1a1000;
   --tap: 44px; /* minimum touch hit area */
-  --font-family: 'Alegreya Sans', system-ui, sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Figtree', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
@@ -45,11 +49,39 @@ body {
   pointer-events: none;
 }
 
-/* ---- HUD ---- */
+/* ---- buttons ---- */
+
+button {
+  pointer-events: auto;
+  touch-action: manipulation; /* no double-tap zoom, no 300 ms tap delay */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ph {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: currentColor;
+}
+
+#app:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 3px;
+}
+
+/* ---- HUD: no boxes, centred timer and count, round Restart bottom left ---- */
 
 #hud {
   position: absolute;
   inset: 0;
+  z-index: 7; /* above planted flags (1) and the flag in hand (5) */
   pointer-events: none;
 }
 
@@ -58,34 +90,31 @@ body {
 }
 
 #hud-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) 12px 0;
-}
-
-#hud-top span {
-  background: var(--c-parchment);
-  color: var(--c-ink);
-  padding: 2px 12px;
-  border-radius: 3px;
-  font-family: var(--font-family);
-  font-weight: 500;
-  font-size: 16px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  text-align: center;
 }
 
 #hud-timer {
-  font-size: 30px;
+  color: var(--c-cream);
+  font-family: var(--font-display);
   font-weight: 800;
+  font-size: 48px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 2px 4px #000, 0 0 16px #000;
 }
 
-#hud-left,
-#hud-split {
+#hud-count {
+  color: var(--c-cream);
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: 15px;
-  font-weight: 500;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px #000, 0 0 10px #000;
 }
 
 #status {
@@ -94,49 +123,29 @@ body {
   right: 0;
   top: calc(50% + 18px);
   text-align: center;
-  color: #fff;
-  font-family: var(--font-family);
-  font-weight: 500;
+  color: var(--c-cream);
+  font-family: var(--font-body);
+  font-weight: 600;
   font-size: 16px;
   line-height: 1.2;
   min-height: 1.2em;
-  text-shadow: 0 1px 2px var(--c-space);
+  text-shadow: 0 1px 3px #000, 0 0 10px #000;
 }
 
 #hud-buttons {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: space-between;
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
 
-button {
-  pointer-events: auto;
-  touch-action: manipulation; /* no double-tap zoom, no 300 ms tap delay */
-  min-height: var(--tap);
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--c-parchment);
-  color: var(--c-ink);
-  border: 1px solid var(--c-chip-edge);
-  border-radius: 3px;
-  font-family: var(--font-family);
-  font-weight: 600;
-  font-size: 14px;
-  line-height: 1;
-}
-
-button svg {
-  flex: none;
-}
-
-button[aria-pressed='true'] {
-  background: var(--c-ink);
-  color: var(--c-parchment);
+#btn-restart {
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(2, 4, 10, 0.72);
+  color: var(--c-cream);
 }
 
 /* ---- pins ---- */
@@ -182,20 +191,21 @@ button[aria-pressed='true'] {
   animation: pin-pop 300ms ease-out;
 }
 
+/* The name floats above the flag in hand, but planted flags must never cover it. */
 #flag-name {
   position: absolute;
-  left: 50%;
-  top: calc(50% - 158px); /* fully above the flag in hand */
-  transform: translateX(-50%);
-  background: var(--c-parchment);
-  color: var(--c-ink);
-  padding: 3px 12px;
-  border-radius: 3px;
-  font-family: var(--font-family);
+  left: 0;
+  right: 0;
+  top: calc(50% - 168px);
+  z-index: 6;
+  text-align: center;
+  color: var(--c-cream);
+  font-family: var(--font-display);
   font-weight: 800;
-  font-size: 19px;
+  font-size: 24px;
   line-height: 1.2;
   white-space: nowrap;
+  text-shadow: 0 0 4px #000, 0 0 12px #000;
   pointer-events: none;
 }
 
@@ -223,11 +233,9 @@ button[aria-pressed='true'] {
 #end-screen {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(2, 4, 10, 0.85);
   z-index: 10;
+  color: var(--c-cream);
+  font-family: var(--font-body);
 }
 
 #start-screen[hidden],
@@ -235,70 +243,147 @@ button[aria-pressed='true'] {
   display: none;
 }
 
-#start-screen .panel,
-#end-screen .panel {
-  background: var(--c-parchment);
-  border-radius: 4px;
-  padding: 20px 24px;
-  max-width: 320px;
-  text-align: center;
-  color: var(--c-ink);
+#start-screen .veil,
+#end-screen .veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 4, 10, 0.85);
 }
 
-#start-screen h1,
-#end-screen h1 {
-  margin: 0 0 14px;
-  font-family: var(--font-family);
+.sheet {
+  position: relative;
+  z-index: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 32px;
+}
+
+/* Start: title, three level tiles, one explanatory line, primary Start. */
+
+#start-title {
+  margin: 0 0 40px;
+  font-family: var(--font-display);
   font-weight: 800;
-  font-size: 24px;
-  line-height: 1.2;
+  font-size: 56px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-align: center;
 }
 
 #start-levels {
   display: flex;
-  gap: 8px;
   justify-content: center;
-  margin-bottom: 14px;
+  gap: 8px;
 }
 
-#start-screen p,
-#end-screen p {
-  margin: 0 0 10px;
-  font-family: var(--font-family);
-  font-weight: 500;
-  font-size: 15px;
+#start-levels button {
+  width: 92px;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  color: var(--c-cream);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.2;
+  opacity: 0.6;
+}
+
+#start-levels .ph {
+  width: 32px;
+  height: 32px;
+}
+
+#start-levels button[aria-pressed='true'] {
+  border-color: var(--c-yellow);
+  color: var(--c-yellow);
+  opacity: 1;
+}
+
+#start-hint {
+  margin: 16px 0 40px;
+  min-height: 1.3em;
+  text-align: center;
+  font-size: 14px;
   line-height: 1.3;
+  opacity: 0.8;
 }
 
-#start-screen .how {
-  color: var(--c-ink-dim);
-  font-size: 12px;
+#start-foot {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.3;
+  opacity: 0.8;
 }
+
+.go {
+  width: 220px;
+  height: 50px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 30px;
+  background: var(--c-yellow);
+  color: var(--c-ink);
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 19px;
+}
+
+.quiet {
+  width: 220px;
+  height: 50px;
+  margin: 16px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 30px;
+  border: 1.5px solid var(--c-cream);
+  color: var(--c-cream);
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 19px;
+}
+
+/* End: big final time, one summary line, splits, Play again then Share. */
 
 #end-time {
-  font-size: 34px;
+  font-family: var(--font-display);
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  font-size: 76px;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+#end-summary {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.3;
+  opacity: 0.8;
 }
 
 #end-splits {
-  margin: 0 0 14px;
-  padding-left: 1.5em;
-  text-align: left;
-  color: var(--c-ink-dim);
-  font-family: var(--font-family);
-  font-weight: 500;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-#end-best {
-  color: var(--c-brick-text);
-  font-weight: 800;
-}
-
-#end-buttons {
+  width: 220px;
+  margin: 40px auto;
   display: flex;
-  gap: 8px;
-  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#end-splits .row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  line-height: 1.2;
 }

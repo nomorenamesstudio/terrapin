@@ -62,14 +62,21 @@ async function commitOne(page: Page, code: string): Promise<void> {
   await page.keyboard.press('Space');
 }
 
-test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, best survives reload, axe clean', async ({
+test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, share copies the link, best survives reload, axe clean', async ({
   page,
 }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+  });
   await page.goto(`/?seed=${SEED}&level=easy`);
 
   const startAxe = await new AxeBuilder({ page }).analyze();
   expect(startAxe.violations).toEqual([]);
   await page.getByRole('button', { name: 'Start' }).click();
+  // the seed in the URL seeds the first run, then leaves the address bar
+  expect(await page.evaluate(() => window.__terrapin.state().seed)).toBe(SEED);
+  expect(page.url()).not.toContain('seed=');
 
   // one wrong commit: the dot in the open ocean
   await aim(page, -30, 45);
@@ -98,12 +105,19 @@ test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, best surviv
   const endAxe = await new AxeBuilder({ page }).analyze();
   expect(endAxe.violations).toEqual([]);
 
-  // A new order stays available on the end screen: new seed, written into the URL.
-  await page.getByRole('button', { name: 'New order' }).click();
-  const newOrderState = await page.evaluate(() => window.__terrapin.state());
-  expect(newOrderState.index).toBe(0);
-  expect(newOrderState.seed).not.toBe(SEED);
-  expect(page.url()).toContain(`seed=${newOrderState.seed}`);
+  // Share (secondary): no native sheet in this browser, so the run link is copied
+  await page.locator('#btn-end-share').click();
+  await expect(page.locator('#btn-end-share')).toContainText('Link copied');
+  const shared = await page.evaluate(() => navigator.clipboard.readText());
+  expect(shared).toContain(`seed=${finalState.seed}`);
+  expect(shared).toContain('level=easy');
+
+  // Play again starts a fresh order with a new seed, written into the URL
+  await page.getByRole('button', { name: 'Play again' }).click();
+  const again = await page.evaluate(() => window.__terrapin.state());
+  expect(again.index).toBe(0);
+  expect(again.seed).not.toBe(SEED);
+  expect(page.url()).not.toContain('seed=');
 
   // the personal best survives a reload and shows on the start screen
   await page.reload();
@@ -119,19 +133,22 @@ test('touch buttons: clicking never commits; Space on a focused button restarts 
   await commitOne(page, order[0]);
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().index)).toBe(1);
 
-  // Restart: same seed, run reset, and the click itself committed nothing
+  // Restart: a new seed and order, written to the URL, and the click itself committed nothing
   await page.getByRole('button', { name: 'Restart' }).click();
   let s = await page.evaluate(() => window.__terrapin.state());
   expect(s.index).toBe(0);
   expect(s.misses).toBe(0);
-  expect(s.seed).toBe(SEED);
+  expect(s.seed).not.toBe(SEED);
+  expect(page.url()).not.toContain('seed=');
 
-  // the in-run HUD has Restart only: a new order is an end-of-run choice
+  // the in-run HUD has Restart only: a new order button exists nowhere
   await expect(page.locator('#hud-buttons button')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
 
   // Space on a focused button activates the button and does not also commit
-  await commitOne(page, order[0]);
+  const restartedOrder = shuffle([...PLAYABLE].sort(), s.seed);
+  await commitOne(page, restartedOrder[0]);
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().index)).toBe(1);
   await page.focus('#btn-restart');
   await page.keyboard.press('Space');
   s = await page.evaluate(() => window.__terrapin.state());
@@ -139,8 +156,29 @@ test('touch buttons: clicking never commits; Space on a focused button restarts 
   expect(s.misses).toBe(0);
 });
 
-test('Normal hides the name; Hard hides borders and keeps microstates true', async ({ page }) => {
-  await page.goto(`/?seed=${SEED}&level=normal`);
+test('a URL seed seeds only the first run; Restart and Play again shuffle new orders', async ({
+  page,
+}) => {
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  const first = await page.evaluate(() => window.__terrapin.state().seed);
+  expect(first).toBe(SEED);
+
+  await page.locator('#btn-restart').click();
+  const second = await page.evaluate(() => window.__terrapin.state().seed);
+  expect(second).not.toBe(first);
+  expect(page.url()).not.toContain('seed=');
+
+  // a reload is a new run too: it must not repeat the last order
+  await page.reload();
+  await page.locator('#btn-start').click();
+  const third = await page.evaluate(() => window.__terrapin.state().seed);
+  expect(third).not.toBe(second);
+  expect(third).not.toBe(SEED);
+});
+
+test('Medium hides the name; Hard hides borders and keeps microstates true', async ({ page }) => {
+  await page.goto(`/?seed=${SEED}&level=medium`);
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.locator('#flag-name')).toHaveText('');
   expect(await page.locator('#current-pin img').getAttribute('alt')).toBe('');
@@ -156,8 +194,8 @@ test('the flag in hand is a toothpick: left-edge stick ending in a point above t
   page,
 }) => {
   await page.goto(`/?seed=${SEED}&level=easy`);
-  // the how-to hint lives on the start screen, not over the game
-  await expect(page.locator('#start-screen .how')).toBeVisible();
+  // the level explanation lives on the start screen, not over the game
+  await expect(page.locator('#start-hint')).toHaveText('Country names and borders shown');
   await page.getByRole('button', { name: 'Start' }).click();
   // the pin is drawn asynchronously (raster -> folds -> data URL); wait for the pixels
   await page.waitForFunction(() => {
@@ -187,18 +225,72 @@ test('the flag in hand is a toothpick: left-edge stick ending in a point above t
   // a full toothpick (cloth plus the long pick below it), not a tiny flag chip
   expect(pin!.height).toBeGreaterThan(100);
 
-  // on Easy the name chip sits fully above the flag in hand
+  // on Easy the name sits fully above the flag in hand
   expect(name!.y + name!.height).toBeLessThanOrEqual(pin!.y + 1);
 
-  // no hint text in the game view to collide with the buttons, and buttons keep
-  // their touch area with the icons
-  await expect(page.locator('#hint')).toBeHidden();
+  // buttons keep their touch area with the icons
   const buttons = await page.locator('#hud-buttons button').all();
   for (const button of buttons) {
     const b = await button.boundingBox();
     expect(b).toBeTruthy();
     expect(b!.height).toBeGreaterThanOrEqual(40);
+    expect(b!.width).toBeGreaterThanOrEqual(40);
   }
+});
+
+test('a planted flag can never draw over the country name', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await commitOne(page, order[0]);
+  await expect(page.locator('#pins .pin')).toHaveCount(1);
+
+  // move the globe so the planted toothpick sits under the name text
+  for (let i = 0; i < 12; i++) {
+    const name = await page.locator('#flag-name').boundingBox();
+    const pin = await page.locator('#pins .pin img').boundingBox();
+    if (!name || !pin) break;
+    const target = name.y + name.height / 2;
+    const tip = pin.y + pin.height;
+    if (Math.abs(tip - target) < 4) break;
+    const dLat = (tip - target) * 0.1176; // degrees per px at zoom 1.5, 844 px tall
+    const v = await page.evaluate(() => window.__terrapin.view());
+    await page.evaluate(
+      ([lon, lat]) => window.__terrapin.setView({ lon, lat, zoom: 1.5 }),
+      [v.lon, v.lat - dLat],
+    );
+    await page.waitForTimeout(40);
+  }
+
+  const boxes = await page.evaluate(() => {
+    const name = document.querySelector('#flag-name')!.getBoundingClientRect();
+    const pin = document.querySelector('#pins .pin img')!.getBoundingClientRect();
+    return {
+      name: { x: name.x, y: name.y, w: name.width, h: name.height },
+      pin: { x: pin.x, y: pin.y, w: pin.width, h: pin.height },
+    };
+  });
+  const x = (Math.max(boxes.name.x, boxes.pin.x) + Math.min(boxes.name.x + boxes.name.w, boxes.pin.x + boxes.pin.w)) / 2;
+  const y = (Math.max(boxes.name.y, boxes.pin.y) + Math.min(boxes.name.y + boxes.name.h, boxes.pin.y + boxes.pin.h)) / 2;
+  expect(x).toBeGreaterThan(0); // the boxes really overlap
+  expect(y).toBeGreaterThan(0);
+
+  // the name is pointer-events: none, so make it (and the pin) hit-testable first
+  const top = await page.evaluate(
+    ([px, py]) => {
+      const name = document.querySelector<HTMLElement>('#flag-name')!;
+      const pin = document.querySelector<HTMLElement>('#pins .pin img')!;
+      const before = [name.style.pointerEvents, pin.style.pointerEvents];
+      name.style.pointerEvents = 'auto';
+      pin.style.pointerEvents = 'auto';
+      const hit = document.elementFromPoint(px, py);
+      [name.style.pointerEvents, pin.style.pointerEvents] = before;
+      return { id: hit?.id ?? '', tag: hit?.tagName ?? '', above: hit === name };
+    },
+    [x, y],
+  );
+  expect(top.above).toBe(true);
+  expect(top.id).toBe('flag-name');
 });
 
 test('a drag during a run records intermediate camera samples', async ({ page }) => {
@@ -217,11 +309,16 @@ test('a drag during a run records intermediate camera samples', async ({ page })
   expect(after).toBeGreaterThanOrEqual(before + 2);
 });
 
-test('a seed from the URL is shown as text, never parsed as HTML', async ({ page }) => {
+test('a seed from the URL seeds the first run and is never parsed as HTML', async ({ page }) => {
   const seed = '<img src=x onerror="window.pwned=1">';
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
-  await expect(page.locator('#start-seed output')).toHaveText(seed);
-  expect(await page.locator('#start-seed img').count()).toBe(0);
+  await expect(page.locator('#start-screen')).toBeVisible();
+  expect(await page.locator('#start-screen img').count()).toBe(0);
+  await page.getByRole('button', { name: 'Start' }).click();
+  expect(await page.evaluate(() => window.__terrapin.state().seed)).toBe(seed);
+  expect(page.url()).not.toContain('seed=');
+  expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).pwned)).toBeUndefined();
+  expect(await page.locator('img[src="x"]').count()).toBe(0);
 });
 
 test('borders and grey land stay cheap at phone size', async ({ page }) => {

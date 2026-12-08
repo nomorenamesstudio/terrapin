@@ -10,7 +10,7 @@ const isReplay = (v: unknown): v is Replay =>
   v !== null &&
   (v as Replay).v === 1 &&
   typeof (v as Replay).seed === 'string' &&
-  ((v as Replay).level === 'easy' || (v as Replay).level === 'normal' || (v as Replay).level === 'hard') &&
+  ((v as Replay).level === 'easy' || (v as Replay).level === 'medium' || (v as Replay).level === 'hard') &&
   typeof (v as Replay).totalMs === 'number' &&
   Array.isArray((v as Replay).views) &&
   Array.isArray((v as Replay).commits);

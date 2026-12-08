@@ -10,8 +10,7 @@ const CODES =
   'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
     ' ',
   );
-const TODAY = new Date(Date.UTC(2026, 11, 8, 23, 30)); // UTC date must win over local parts
-const rules = RULES.normal;
+const rules = RULES.medium;
 
 describe('shuffle', () => {
   it('is deterministic per seed; different seeds differ', () => {
@@ -29,29 +28,30 @@ describe('shuffle', () => {
 
 describe('parseParams', () => {
   it('reads seed and level', () => {
-    expect(parseParams('?seed=abc&level=hard', TODAY)).toEqual({ seed: 'abc', level: 'hard' });
-    expect(parseParams('seed=x&level=normal', TODAY)).toEqual({ seed: 'x', level: 'normal' });
+    expect(parseParams('?seed=abc&level=hard')).toEqual({ seed: 'abc', level: 'hard' });
+    expect(parseParams('seed=x&level=medium')).toEqual({ seed: 'x', level: 'medium' });
   });
 
-  it('falls back to today UTC and easy on bad or missing params', () => {
-    expect(parseParams('', TODAY)).toEqual({ seed: '2026-12-08', level: 'easy' });
-    expect(parseParams('?level=bogus&seed=', TODAY)).toEqual({ seed: '2026-12-08', level: 'easy' });
+  it('falls back to no seed and easy on bad or missing params', () => {
+    expect(parseParams('')).toEqual({ seed: null, level: 'easy' });
+    expect(parseParams('?level=bogus&seed=')).toEqual({ seed: null, level: 'easy' });
+    expect(parseParams('?level=normal')).toEqual({ seed: null, level: 'easy' }); // renamed to medium
   });
 
   it('caps the seed at 64 characters', () => {
-    expect(parseParams('?seed=' + 'x'.repeat(100), TODAY).seed).toHaveLength(64);
+    expect(parseParams('?seed=' + 'x'.repeat(100)).seed).toHaveLength(64);
   });
 });
 
 describe('RULES', () => {
   it('ties microstate enlargement to the difficulty', () => {
     expect(RULES.easy.enlargeMicrostates).toBe(true);
-    expect(RULES.normal.enlargeMicrostates).toBe(true);
+    expect(RULES.medium.enlargeMicrostates).toBe(true);
     expect(RULES.hard.enlargeMicrostates).toBe(false);
     expect(RULES.easy.showBorders).toBe(true);
     expect(RULES.hard.showBorders).toBe(false);
     expect(RULES.easy.showPieceName).toBe(true);
-    expect(RULES.normal.showPieceName).toBe(false);
+    expect(RULES.medium.showPieceName).toBe(false);
   });
 });
 
@@ -251,6 +251,19 @@ describe('storage', () => {
         expect(loadBest('easy')?.totalMs).toBe(60000);
         expect(saveBest(fakeReplay(50000))).toBe(true); // faster: saved
         expect(loadBest('easy')?.totalMs).toBe(50000);
+      },
+    );
+  });
+
+  it('accepts a medium best and rejects the retired normal level', () => {
+    const store: Record<string, string> = {};
+    withStore(
+      { getItem: (k: string): string | null => store[k] ?? null, setItem: (k: string, v: string): void => void (store[k] = v) },
+      () => {
+        store['terrapin.best.medium'] = JSON.stringify({ ...fakeReplay(60000), level: 'medium' });
+        expect(loadBest('medium')?.totalMs).toBe(60000);
+        store['terrapin.best.medium'] = JSON.stringify({ ...fakeReplay(60000), level: 'normal' });
+        expect(loadBest('medium')).toBeNull();
       },
     );
   });

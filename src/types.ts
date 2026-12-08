@@ -9,7 +9,7 @@ export type WorldData = {
   // true-size holes are stale under the enlarged shapes are listed.
   enlargedMicrostates: Country[];
 };
-export type Level = 'easy' | 'normal' | 'hard';
+export type Level = 'easy' | 'medium' | 'hard';
 export type Rules = {
   level: Level;
   penaltyMs: number;

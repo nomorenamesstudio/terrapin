@@ -76,7 +76,7 @@ Owner feedback after playing it:
 - Primary button yellow (`#ffb020`) with dark text; secondary button cream lettering with a thin cream outline. Pill shape, with icons.
 - Phosphor icons. Levels are three tiles: Easy (smiley), Medium (smiley-melting), Hard (smiley-x-eyes), selected one yellow, one line of explanation under them. "Normal" is renamed to Medium everywhere, URL included.
 - Spacing: 8 px within a group, 16 between related items, 40 between groups.
-- Every new run, Restart and Play again included, shuffles a new order and writes the seed to the URL. A link with a seed uses it for the first run. This replaces the daily default seed.
+- Every new run, Restart, Play again and a page reload included, shuffles a new order. A shared link's seed is used for the first run, then removed from the address bar; seeds appear only in share links. This replaces the daily default seed.
 - No "New order" button anywhere.
 
 ## Seed, replay, share
