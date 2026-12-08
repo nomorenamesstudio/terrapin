@@ -1,0 +1,232 @@
+// Builds public/data/europe.json from Natural Earth 5.1.2 GeoJSON.
+// Downloads are cached in .cache/ (gitignored) and treated as data only.
+// Sources: Ukraine, Russia and Cyprus from the _ukr variant (Crimea = Ukraine per the
+// UN position, whole-island Cyprus); every other feature near Europe from the 10m
+// default; far-away grey land from the 50m default. Antarctica is dropped.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import { geoArea, geoContains, geoDistance, geoInterpolate } from 'd3-geo';
+import type { Country, LonLat, Polygon, Ring, WorldData } from '../src/types';
+
+const VERSION = 'v5.1.2';
+const BASE = `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${VERSION}/geojson`;
+const FILES = ['ne_10m_admin_0_countries_ukr', 'ne_10m_admin_0_countries', 'ne_50m_admin_0_countries'];
+
+// The 46 playable codes from the spec.
+const PLAYABLE = new Set(
+  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
+    ' ',
+  ),
+);
+const FROM_UKR = new Set(['UA', 'RU', 'CY']);
+// Northern Cyprus, the UN buffer zone and the two British sovereign base areas:
+// dropped from the 10m default when they would overlap the whole-island _ukr Cyprus.
+const DROPPABLE_CYPRUS = new Set(['CYN', 'CNM', 'WSB', 'ESB']);
+const BOX: [number, number, number, number] = [-35, 27, 70, 82]; // lon min, lat min, lon max, lat max
+const MAX_EDGE_DEG = 0.499; // target segment length; stays <= 0.5 after rounding to 5 decimals
+const RAD_TO_DEG = 180 / Math.PI;
+
+type RawRing = [number, number][];
+type NEGeometry =
+  | { type: 'Polygon'; coordinates: RawRing[] }
+  | { type: 'MultiPolygon'; coordinates: RawRing[][] };
+type NEFeature = {
+  properties: Record<string, unknown>;
+  geometry: NEGeometry | null;
+};
+
+const prop = (f: NEFeature, key: string): string => {
+  const v = f.properties[key];
+  return typeof v === 'string' ? v : '';
+};
+
+async function load(name: string): Promise<NEFeature[]> {
+  const cached = `.cache/${name}.geojson`;
+  try {
+    return (JSON.parse(await readFile(cached, 'utf8')) as { features: NEFeature[] }).features;
+  } catch {
+    // not cached (or unreadable): download once
+  }
+  const res = await fetch(`${BASE}/${name}.geojson`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${name}`);
+  const text = await res.text();
+  await mkdir('.cache', { recursive: true });
+  await writeFile(cached, text);
+  return (JSON.parse(text) as { features: NEFeature[] }).features;
+}
+
+function codeOf(f: NEFeature): string {
+  const iso = prop(f, 'ISO_A2_EH');
+  return /^[A-Z]{2}$/.test(iso) ? iso : `X-${prop(f, 'ADM0_A3')}`;
+}
+
+function eachRing(f: NEFeature, visit: (ring: RawRing) => void): void {
+  if (!f.geometry) return;
+  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  for (const poly of polys) for (const ring of poly) visit(ring);
+}
+
+function bounds(f: NEFeature): [number, number, number, number] {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  eachRing(f, (ring) => {
+    for (const [x, y] of ring) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  });
+  return [minX, minY, maxX, maxY];
+}
+
+const intersectsBox = (
+  b: [number, number, number, number],
+  box: [number, number, number, number],
+): boolean => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
+
+const round = (p: [number, number]): LonLat => [
+  Math.round(p[0] * 1e5) / 1e5,
+  Math.round(p[1] * 1e5) / 1e5,
+];
+
+// Closes the ring, rounds to 5 decimals and inserts great-circle points so no edge exceeds 0.5 deg.
+function densify(raw: RawRing): LonLat[] {
+  const pts =
+    raw.length > 1 && raw[0][0] === raw[raw.length - 1][0] && raw[0][1] === raw[raw.length - 1][1]
+      ? raw.slice(0, -1)
+      : raw;
+  if (pts.length < 3) return []; // degenerate ring
+  const out: LonLat[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    out.push(round(a));
+    const n = Math.ceil((geoDistance(a, b) * RAD_TO_DEG) / MAX_EDGE_DEG);
+    if (n > 1) {
+      const along = geoInterpolate(a, b);
+      for (let k = 1; k < n; k++) out.push(round(along(k / n)));
+    }
+  }
+  out.push(out[0]);
+  return out;
+}
+
+function polygonsOf(f: NEFeature): Polygon[] {
+  if (!f.geometry) return [];
+  const rawPolys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  const polys: Polygon[] = [];
+  for (const rings of rawPolys) {
+    const out: Ring[] = [];
+    for (const ring of rings) {
+      const d = densify(ring);
+      if (d.length >= 4) out.push(d);
+    }
+    if (out.length > 0) polys.push(out);
+  }
+  // d3-geo winding: a polygon must have a small positive spherical area, else it is
+  // wound the wrong way round and would "contain" the whole planet.
+  for (const poly of polys) {
+    const geo = { type: 'Polygon' as const, coordinates: poly };
+    const area = geoArea(geo);
+    if (!(area > 0 && area < 2 * Math.PI)) {
+      for (const ring of poly) ring.reverse();
+      const fixed = geoArea(geo);
+      if (!(fixed > 0 && fixed < 2 * Math.PI))
+        throw new Error(`unfixable winding in ${prop(f, 'NAME')} ring`);
+    }
+  }
+  return polys;
+}
+
+async function main(): Promise<void> {
+  const ukr = await load(FILES[0]);
+  const ten = await load(FILES[1]);
+  const fifty = await load(FILES[2]);
+
+  const countries: Country[] = [];
+  const includedA3 = new Set<string>();
+  const seen = new Map<string, string>(); // code -> name, to fail loudly on duplicates
+  const dropped: string[] = [];
+
+  const add = (f: NEFeature): void => {
+    const polygons = polygonsOf(f);
+    if (polygons.length === 0) return; // feature with no usable land
+    const iso = codeOf(f);
+    const name = prop(f, 'NAME_LONG') || prop(f, 'NAME') || prop(f, 'ADMIN') || iso;
+    // A few fragments share an ISO code with their parent country (Baikonur Cosmodrome is
+    // ISO KZ like Kazakhstan). In every source file the real country comes first, so the
+    // first feature keeps the ISO code and later sharers fall back to a unique X- code.
+    let code = iso;
+    if (seen.has(code)) code = `X-${prop(f, 'ADM0_A3')}`;
+    if (seen.has(code)) throw new Error(`duplicate code ${code} for ${name}`);
+    seen.set(code, name);
+    includedA3.add(prop(f, 'ADM0_A3'));
+    countries.push({ code, name, playable: PLAYABLE.has(code), polygons });
+  };
+
+  // 1. Ukraine, Russia and Cyprus from the _ukr variant.
+  for (const f of ukr) if (FROM_UKR.has(codeOf(f))) add(f);
+
+  const cyprus = countries.find((c) => c.code === 'CY');
+  if (!cyprus) throw new Error('no Cyprus in the _ukr file');
+  const cyprusGeo = { type: 'MultiPolygon' as const, coordinates: cyprus.polygons };
+
+  const overlapsCyprus = (f: NEFeature): boolean => {
+    let inside = false;
+    eachRing(f, (ring) => {
+      if (inside) return;
+      for (const p of ring)
+        if (geoContains(cyprusGeo, p)) {
+          inside = true;
+          return;
+        }
+    });
+    return inside;
+  };
+
+  // 2. Everything near Europe from the 10m default.
+  for (const f of ten) {
+    const a3 = prop(f, 'ADM0_A3');
+    if (a3 === 'ATA' || includedA3.has(a3) || FROM_UKR.has(codeOf(f))) continue;
+    if (DROPPABLE_CYPRUS.has(a3)) {
+      if (overlapsCyprus(f)) {
+        dropped.push(`${prop(f, 'NAME')} (${a3})`);
+        continue;
+      }
+    }
+    if (intersectsBox(bounds(f), BOX)) add(f);
+  }
+
+  // 3. Far-away grey land from the 50m default.
+  for (const f of fifty) {
+    const a3 = prop(f, 'ADM0_A3');
+    if (a3 === 'ATA' || includedA3.has(a3) || DROPPABLE_CYPRUS.has(a3)) continue;
+    if (intersectsBox(bounds(f), BOX)) continue;
+    add(f);
+  }
+
+  for (const code of PLAYABLE)
+    if (!seen.has(code)) throw new Error(`missing playable country ${code}`);
+
+  const world: WorldData = { countries };
+  const json = JSON.stringify(world);
+  await mkdir('public/data', { recursive: true });
+  await writeFile('public/data/europe.json', json);
+
+  const points = countries.reduce(
+    (n, c) => n + c.polygons.reduce((n2, p) => n2 + p.reduce((n3, r) => n3 + r.length, 0), 0),
+    0,
+  );
+  const raw = Buffer.byteLength(json);
+  const gz = gzipSync(json, { level: 9 }).length;
+  console.log(
+    `europe.json: ${countries.length} countries (${countries.filter((c) => c.playable).length} playable), ${points} points`,
+  );
+  if (dropped.length > 0) console.log(`dropped as overlapping _ukr Cyprus: ${dropped.join(', ')}`);
+  console.log(`size: ${(raw / 1e6).toFixed(1)} MB raw, ${(gz / 1e6).toFixed(2)} MB gzipped`);
+}
+
+main();
