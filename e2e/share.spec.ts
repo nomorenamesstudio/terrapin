@@ -1,0 +1,221 @@
+import sharp from 'sharp';
+import { readFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { activeWorld, countryAt } from '../src/data/hitTest';
+import { shuffle } from '../src/game/rng';
+import { formatTime } from '../src/game/run';
+import type { LonLat, WorldData } from '../src/types';
+
+const SEED = 'e2e-share';
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
+  });
+});
+const PLAYABLE =
+  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
+    ' ',
+  );
+
+const world: WorldData = JSON.parse(readFileSync('public/data/europe.json', 'utf8'));
+const easy = activeWorld(world, true);
+const order = shuffle([...PLAYABLE].sort(), SEED);
+const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
+
+const interiorCache = new Map<string, { lon: number; lat: number }>();
+function interior(code: string): { lon: number; lat: number } {
+  const cached = interiorCache.get(code);
+  if (cached) return cached;
+  const country = easy.countries.find((c) => c.code === code);
+  if (!country) throw new Error(`no ${code} in the data`);
+  for (const poly of country.polygons) {
+    const ring = poly[0];
+    let minX = 180;
+    let minY = 90;
+    let maxX = -180;
+    let maxY = -90;
+    for (const [x, y] of ring) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    for (let i = 0; i <= 24; i++)
+      for (let j = 0; j <= 24; j++) {
+        const p: LonLat = [minX + ((maxX - minX) * i) / 24, minY + ((maxY - minY) * j) / 24];
+        if (countryAt(easy, p)?.code === code) {
+          const point = { lon: p[0], lat: p[1] };
+          interiorCache.set(code, point);
+          return point;
+        }
+      }
+  }
+  throw new Error(`no interior point found for ${code}`);
+}
+
+async function commitOne(page: Page, code: string): Promise<void> {
+  const p = interior(code);
+  await page.evaluate(
+    ([lo, la]) => window.__terrapin.setView({ lon: lo, lat: la, zoom: 1.5 }),
+    [p.lon, p.lat],
+  );
+  await page.keyboard.press('Space');
+}
+
+/** One ocean miss (so the replay carries a +2 s penalty), then all 46 flags. */
+async function fullRun(page: Page): Promise<{ totalMs: number; seed: string }> {
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.evaluate(() => window.__terrapin.setView({ lon: -30, lat: 45, zoom: 1.5 }));
+  await page.keyboard.press('Space');
+  await expect
+    .poll(() => page.evaluate(() => window.__terrapin.state().penaltyMs))
+    .toBe(2000);
+  for (const code of order) await commitOne(page, code);
+  await expect(page.locator('#end-screen')).toBeVisible();
+  const state = await page.evaluate(() => window.__terrapin.state());
+  return { totalMs: state.finishedMs, seed: state.seed };
+}
+
+test('Watch replay plays the run back in real time and ends with all 46 planted at the same time', async ({
+  page,
+}) => {
+  test.setTimeout(300_000); // a full run plus a real-time playback of it
+  const { totalMs } = await fullRun(page);
+  const endTime = formatTime(totalMs);
+
+  await page.getByRole('button', { name: 'Watch replay' }).click();
+  await expect(page.locator('#end-screen')).toBeHidden();
+  await expect(page.locator('#hud')).toBeVisible();
+  expect(await page.evaluate(() => window.__terrapin.state().playing)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Stop replay' })).toBeVisible();
+
+  // the playback HUD is accessible too
+  const playbackAxe = await new AxeBuilder({ page }).analyze();
+  expect(playbackAxe.violations).toEqual([]);
+
+  // input during playback must not commit: the replay's own progress is untouched
+  await page.keyboard.press('Space');
+  await page.evaluate(() => window.__terrapin.setView({ lon: -30, lat: 45, zoom: 1.5 }));
+
+  // the replay runs in real time and ends on the exact recorded time
+  await expect(page.locator('#end-screen')).toBeVisible({ timeout: 90_000 });
+  expect(await page.evaluate(() => window.__terrapin.state().playing)).toBe(false);
+  await expect(page.locator('#end-screen')).toContainText(endTime);
+  await expect(page.locator('#pins .pin')).toHaveCount(46);
+  expect(await page.evaluate(() => window.__terrapin.state().index)).toBe(46);
+});
+
+test('Stop returns to the end screen with the finished globe; Play again leaves nothing running', async ({
+  page,
+}) => {
+  test.setTimeout(300_000); // a full run plus the start of a playback
+  const { totalMs } = await fullRun(page);
+  const endTime = formatTime(totalMs);
+
+  await page.getByRole('button', { name: 'Watch replay' }).click();
+  await expect(page.locator('#hud')).toBeVisible();
+  await page.getByRole('button', { name: 'Stop replay' }).click();
+
+  await expect(page.locator('#end-screen')).toBeVisible();
+  await expect(page.locator('#end-screen')).toContainText(endTime);
+  await expect(page.locator('#pins .pin')).toHaveCount(46);
+  expect(await page.evaluate(() => window.__terrapin.state().playing)).toBe(false);
+
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().pendingFrame)).toBe(false);
+  const state = await page.evaluate(() => window.__terrapin.state());
+  expect(state.playing).toBe(false);
+  expect(state.index).toBe(0);
+});
+
+test('Share hands the image and link to navigator.share; a cancelled sheet is not an error', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__shareMode = 'ok';
+    w.__shared = [];
+    Object.defineProperty(navigator, 'canShare', {
+      value: (data: ShareData) => Array.isArray(data?.files) && data.files.length === 1,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'share', {
+      value: (data: ShareData) => {
+        if (w.__shareMode === 'abort') return Promise.reject(new DOMException('cancelled', 'AbortError'));
+        (w.__shared as unknown[]).push({
+          files: data.files?.length ?? 0,
+          type: data.files?.[0]?.type ?? '',
+          text: data.text ?? '',
+        });
+        return Promise.resolve();
+      },
+      configurable: true,
+    });
+  });
+  const { seed } = await fullRun(page);
+  let downloads = 0;
+  page.on('download', () => {
+    downloads += 1;
+  });
+
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__shareMode = 'abort';
+  });
+  await page.locator('#btn-end-share').click();
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().shareReady)).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(page.locator('#btn-end-share')).toHaveText(/Share/);
+  expect(downloads).toBe(0);
+
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__shareMode = 'ok';
+  });
+  await page.locator('#btn-end-share').click();
+  await expect(page.locator('#btn-end-share')).toHaveText('Shared');
+  const shared = await page.evaluate(
+    () => (window as unknown as { __shared: { files: number; type: string; text: string }[] }).__shared,
+  );
+  expect(shared).toHaveLength(1);
+  expect(shared[0].files).toBe(1);
+  expect(shared[0].type).toBe('image/png');
+  expect(shared[0].text).toContain(`seed=${seed}`);
+  expect(shared[0].text).toContain('level=easy');
+  expect(downloads).toBe(0);
+});
+
+test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when navigator.share is missing', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+  });
+  const { seed } = await fullRun(page);
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#btn-end-share').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const meta = await sharp(path!).metadata();
+  expect(meta.format).toBe('png');
+  expect(meta.width).toBe(1080);
+  expect(meta.height).toBe(1350);
+
+  await expect(page.locator('#btn-end-share')).toContainText(/saved|link/i);
+  const shared = await page.evaluate(() => navigator.clipboard.readText());
+  expect(shared).toContain(`seed=${seed}`);
+  expect(shared).toContain('level=easy');
+
+  // the shared link opens the same seed, level and first flag
+  await page.goto(shared);
+  await page.getByRole('button', { name: 'Start' }).click();
+  const opened = await page.evaluate(() => window.__terrapin.state());
+  expect(opened.seed).toBe(seed);
+  expect(opened.level).toBe('easy');
+  await expect(page.locator('#flag-name')).toHaveText(nameOf.get(order[0])!);
+});

@@ -3,6 +3,7 @@
 import { formatTime } from '../game/run';
 import type { Level } from '../types';
 import { icon } from './icons';
+import { downloadBlob } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
 const LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -101,7 +102,11 @@ async function copyText(text: string): Promise<void> {
 
 export function createEndScreen(opts: {
   onPlayAgain(): void;
+  onWatchReplay(): void;
   shareUrl(): string;
+  shareFile(): File | null;
+  prepareShare(): Promise<File | null>;
+  shareText(): string;
 }): {
   show(stats: { level: Level; totalMs: number; misses: number; splits: number[]; newBest: boolean }): void;
   hide(): void;
@@ -120,7 +125,8 @@ export function createEndScreen(opts: {
       <p id="end-summary"></p>
       <div id="end-splits"></div>
       <button id="btn-end-restart" class="go" type="button">${icon('again')}<span>Play again</span></button>
-      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span id="share-label">Share</span></button>
+      <button id="btn-end-replay" class="quiet" type="button">${icon('replay')}<span>Watch replay</span></button>
+      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
     </div>`;
   app.append(el);
 
@@ -129,37 +135,61 @@ export function createEndScreen(opts: {
   const splits = el.querySelector<HTMLElement>('#end-splits')!;
   const shareLabel = el.querySelector<HTMLElement>('#share-label')!;
   const playAgain = el.querySelector<HTMLButtonElement>('#btn-end-restart')!;
+  const replay = el.querySelector<HTMLButtonElement>('#btn-end-replay')!;
   const share = el.querySelector<HTMLButtonElement>('#btn-end-share')!;
 
   playAgain.addEventListener('pointerdown', (e) => e.stopPropagation());
+  replay.addEventListener('pointerdown', (e) => e.stopPropagation());
   share.addEventListener('pointerdown', (e) => e.stopPropagation());
   playAgain.addEventListener('click', () => opts.onPlayAgain());
+  replay.addEventListener('click', () => opts.onWatchReplay());
 
   let sharing = false;
-  share.addEventListener('click', async () => {
-    if (sharing) return;
-    sharing = true;
-    const url = opts.shareUrl();
+  const fallback = async (url: string): Promise<void> => {
+    const file = opts.shareFile() ?? (await opts.prepareShare().catch(() => null));
+    if (file) downloadBlob(file, 'terrapin.png');
     try {
-      if (typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ title: 'Terrapin', url });
-        } catch (err) {
-          // a cancelled share sheet is not a failed share
-          if ((err as DOMException).name !== 'AbortError') {
-            await copyText(url);
-            shareLabel.textContent = 'Link copied';
-          }
-        }
-      } else {
-        await copyText(url);
-        shareLabel.textContent = 'Link copied';
-      }
+      await copyText(url);
+      shareLabel.textContent = file ? 'Image saved \u00b7 Link copied' : 'Link copied';
     } catch {
-      // clipboard blocked: leave the label alone rather than claim a copy
-    } finally {
-      sharing = false;
+      shareLabel.textContent = file ? 'Image saved' : 'Share failed';
     }
+  };
+
+  share.addEventListener('click', () => {
+    if (sharing) return;
+    const url = opts.shareUrl();
+    const file = opts.shareFile();
+    const canShare = (navigator as Navigator & { canShare?(data: ShareData): boolean }).canShare;
+    let acceptsFiles = false;
+    try {
+      acceptsFiles = !!file && !!canShare?.({ files: [file] });
+    } catch {
+      acceptsFiles = false; // some browsers throw on file payloads they cannot share
+    }
+    if (file && acceptsFiles && typeof navigator.share === 'function') {
+      // navigator.share must run inside the tap (iOS Safari), so the image was built
+      // when the run finished and nothing is rendered or awaited here.
+      sharing = true;
+      navigator
+        // the link rides in the text: a share sheet may reject url alongside files
+        .share({ files: [file], title: 'Terrapin', text: `${opts.shareText()}\n${url}` })
+        .then(() => {
+          shareLabel.textContent = 'Shared';
+        })
+        .catch((err: unknown) => {
+          // a cancelled share sheet is not a failed share
+          if ((err as DOMException | undefined)?.name !== 'AbortError') return fallback(url);
+        })
+        .finally(() => {
+          sharing = false;
+        });
+      return;
+    }
+    sharing = true;
+    void fallback(url).finally(() => {
+      sharing = false;
+    });
   });
 
   return {

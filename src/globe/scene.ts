@@ -53,6 +53,14 @@ export function createGlobe(
   ready: Promise<void>;
   snapshot(): string;
   project(p: LonLat): { x: number; y: number; visible: boolean };
+  renderCard(
+    width: number,
+    height: number,
+    view: View,
+  ): {
+    canvas: HTMLCanvasElement;
+    project(p: LonLat): { x: number; y: number; visible: boolean };
+  };
   onReset(cb: () => void): void;
   stats(): { calls: number; triangles: number };
 } {
@@ -84,6 +92,43 @@ export function createGlobe(
   // Depth span is set per frame from the zoom (near/far hug the visible surface),
   // which keeps land-over-ocean precise at the limb without a log depth buffer.
   const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, MIN_ZOOM / 5, MAX_ZOOM + 2.05);
+
+  // A second renderer draws the share card offscreen at full size: the live canvas is
+  // never resized, so making the image cannot change what is on screen.
+  const cardCanvas = document.createElement('canvas');
+  let cardRenderer: THREE.WebGLRenderer | null = null;
+  const cardCamera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.1, 10);
+
+  const placeCamera = (cam: THREE.PerspectiveCamera, v: View): void => {
+    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.zoom));
+    const distance = 1 + zoom;
+    // Near/far from the current zoom: the depth range hugs the visible surface, so
+    // land-over-ocean stays crisp at the limb at every zoom.
+    cam.near = Math.max(5e-5, zoom * 0.2);
+    cam.far = distance + 1.05;
+    cam.updateProjectionMatrix();
+    cam.position.set(...lonLatToVec([v.lon, v.lat])).multiplyScalar(distance);
+    cam.up.set(0, 1, 0); // north up, never rolled
+    cam.lookAt(0, 0, 0);
+  };
+
+  const projectWith = (
+    cam: THREE.PerspectiveCamera,
+    width: number,
+    height: number,
+    p: LonLat,
+  ): { x: number; y: number; visible: boolean } => {
+    // Horizon test first: a unit-sphere point is visible when its dot with the
+    // camera position exceeds 1 (the tangent-plane threshold for |cam| > 1).
+    const v = new THREE.Vector3(...lonLatToVec(p));
+    const visible = v.dot(cam.position) > 1;
+    v.project(cam);
+    return {
+      x: ((v.x + 1) / 2) * width,
+      y: ((1 - v.y) / 2) * height,
+      visible: visible && v.z < 1,
+    };
+  };
 
   const loader = new THREE.TextureLoader();
   // Textures arrive after the first frame: each one marks the scene dirty, and `ready`
@@ -223,16 +268,7 @@ export function createGlobe(
   let lastH = 0;
 
   const applyView = (): void => {
-    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom));
-    const distance = 1 + zoom;
-    // Near/far from the current zoom: the depth range hugs the visible surface, so
-    // land-over-ocean stays crisp at the limb at every zoom.
-    camera.near = Math.max(5e-5, zoom * 0.2);
-    camera.far = distance + 1.05;
-    camera.updateProjectionMatrix();
-    camera.position.set(...lonLatToVec([view.lon, view.lat])).multiplyScalar(distance);
-    camera.up.set(0, 1, 0); // north up, never rolled
-    camera.lookAt(0, 0, 0);
+    placeCamera(camera, view);
   };
 
   applySet();
@@ -282,7 +318,6 @@ export function createGlobe(
     },
     reset(): void {
       for (const mesh of fills.values()) mesh.visible = false;
-      bordersVisible = true;
       borderBand = bandFor(START_VIEW.zoom);
       applyVisibility();
       view = { ...START_VIEW };
@@ -312,15 +347,39 @@ export function createGlobe(
       return canvas.toDataURL('image/png');
     },
     project(p: LonLat): { x: number; y: number; visible: boolean } {
-      // Horizon test first: a unit-sphere point is visible when its dot with the
-      // camera position exceeds 1 (the tangent-plane threshold for |cam| > 1).
-      const v = new THREE.Vector3(...lonLatToVec(p));
-      const visible = v.dot(camera.position) > 1;
-      v.project(camera);
+      return projectWith(camera, canvas.clientWidth, canvas.clientHeight, p);
+    },
+    renderCard(width: number, height: number, v: View) {
+      if (!cardRenderer) {
+        cardRenderer = new THREE.WebGLRenderer({
+          canvas: cardCanvas,
+          antialias: true,
+          preserveDrawingBuffer: true, // read back in the same turn as the render
+        });
+        cardRenderer.setPixelRatio(1);
+      }
+      cardRenderer.setSize(width, height, false);
+      cardCamera.aspect = width / height;
+      placeCamera(cardCamera, v);
+      // The border band is a whole-scene choice; switch it for this one offscreen
+      // frame and put it back before yielding, so the live view never changes.
+      const band = bandFor(v.zoom);
+      const previousBand = borderBand;
+      if (band !== previousBand) {
+        borderBand = band;
+        applyVisibility();
+      }
+      const resolution = borderMaterial.resolution.clone();
+      borderMaterial.resolution.set(width, height);
+      cardRenderer.render(scene, cardCamera);
+      borderMaterial.resolution.copy(resolution);
+      if (band !== previousBand) {
+        borderBand = previousBand;
+        applyVisibility();
+      }
       return {
-        x: ((v.x + 1) / 2) * canvas.clientWidth,
-        y: ((1 - v.y) / 2) * canvas.clientHeight,
-        visible: visible && v.z < 1,
+        canvas: cardCanvas,
+        project: (p: LonLat) => projectWith(cardCamera, width, height, p),
       };
     },
     onReset(cb: () => void): void {

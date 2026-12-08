@@ -115,12 +115,21 @@ function pinUrl(code: string): Promise<string> {
   return done;
 }
 
+/** The same pre-rendered toothpick the DOM pins use, for drawing into the share card. */
+export function pinImage(code: string): Promise<string> {
+  return pinUrl(code);
+}
+
+// Design-space geometry of one pin, so the card can place its tip exactly.
+export const PIN = { tipX: TIP_X, height: PIN_H, clothHeight: CLOTH_H } as const;
+
 export function createPins(globe: PinGlobe): {
   setCurrent(code: string | null, name?: string): void;
   plant(code: string, at: LonLat): void;
   bounce(): void;
   clear(): void;
   update(): void;
+  count(): number;
 } {
   const root = document.querySelector<HTMLElement>('#app')!;
   const layer = document.createElement('div');
@@ -192,6 +201,9 @@ export function createPins(globe: PinGlobe): {
       current.classList.add('bounce');
     },
     clear: clearAll,
+    count() {
+      return planted.length;
+    },
     update() {
       const scale = clothPx(globe.getView().zoom) / CLOTH_H;
       layer.style.setProperty('--pin-scale', String(scale));

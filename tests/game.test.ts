@@ -2,7 +2,7 @@ import { describe, expect, it, afterEach } from 'vitest';
 import { shuffle } from '../src/game/rng';
 import { RULES, parseParams } from '../src/game/rules';
 import { commit, elapsedMs, formatTime, startRun } from '../src/game/run';
-import { createRecorder, viewAt } from '../src/game/replay';
+import { correctMarks, createRecorder, replayDurationMs, viewAt } from '../src/game/replay';
 import { loadBest, saveBest } from '../src/game/storage';
 import type { Replay } from '../src/game/replay';
 
@@ -187,6 +187,45 @@ describe('replay', () => {
       replayed = commit(replayed, hit, RULES.easy, time).state;
     expect(replayed.finishedMs).toBe(replay.totalMs);
     expect(replayed.misses).toBe(1);
+  });
+
+  it('marks the correct commits with the view recorded at commit time', () => {
+    const replay: Replay = {
+      v: 1,
+      seed: 's',
+      level: 'easy',
+      totalMs: 150,
+      views: [
+        [0, 10, 50, 1.5],
+        [100, 20, 40, 2],
+        [150, 20, 40, 2],
+      ],
+      commits: [
+        [50, 'XX'], // a miss is not planted
+        [100, 'DE'],
+        [150, 'FR'],
+      ],
+    };
+    expect(correctMarks(replay, ['DE', 'FR'])).toEqual([
+      { code: 'DE', at: [20, 40], t: 100 },
+      { code: 'FR', at: [20, 40], t: 150 },
+    ]);
+  });
+
+  it('plays for the recorded wall time, leaving the penalties to the timer', () => {
+    const replay: Replay = {
+      v: 1,
+      seed: 's',
+      level: 'easy',
+      totalMs: 2100, // 100 ms wall plus one 2 s miss
+      views: [
+        [0, 15, 52, 1.5],
+        [100, 15, 52, 1.5],
+      ],
+      commits: [[100, 'DE']],
+    };
+    expect(replayDurationMs(replay)).toBe(100);
+    expect(replayDurationMs({ ...replay, views: [] })).toBe(0);
   });
 });
 

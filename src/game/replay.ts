@@ -1,4 +1,4 @@
-import type { Level, View } from '../types';
+import type { Level, LonLat, View } from '../types';
 
 export type Replay = {
   v: 1;
@@ -73,4 +73,30 @@ export function viewAt(replay: Replay, t: number): View {
   }
   const last = vs[vs.length - 1];
   return { lon: last[1], lat: last[2], zoom: last[3] };
+}
+
+export type ReplayMark = { code: string; at: LonLat; t: number };
+
+/**
+ * The recording's wall-clock length: the last recorded view. `totalMs` carries the
+ * run's penalties too, so it is the timer's end value, not the playback duration.
+ */
+export function replayDurationMs(replay: Replay): number {
+  return replay.views.length > 0 ? replay.views[replay.views.length - 1][0] : 0;
+}
+
+/**
+ * The flags a replay plants, in order: every commit whose hit is the next expected
+ * country, placed at the camera position recorded for that commit.
+ */
+export function correctMarks(replay: Replay, order: readonly string[]): ReplayMark[] {
+  const marks: ReplayMark[] = [];
+  let index = 0;
+  for (const [t, hit] of replay.commits) {
+    if (hit === null || hit !== order[index]) continue;
+    const view = viewAt(replay, t);
+    marks.push({ code: hit, at: [view.lon, view.lat], t });
+    index += 1;
+  }
+  return marks;
 }

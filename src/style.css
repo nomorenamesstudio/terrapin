@@ -162,6 +162,30 @@ button:focus-visible {
   color: var(--c-cream);
 }
 
+/* Replay playback: Restart is frozen away and Stop takes its corner. */
+#btn-stop {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  height: var(--tap);
+  padding: 0 18px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 30px;
+  border: 1.5px solid var(--c-cream);
+  background: rgba(2, 4, 10, 0.72);
+  color: var(--c-cream);
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 17px;
+}
+
+#btn-stop[hidden],
+#btn-restart[hidden] {
+  display: none;
+}
+
 /* ---- pins ---- */
 
 #pins {

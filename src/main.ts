@@ -1,14 +1,16 @@
 import { activeWorld, countryAt } from './data/hitTest';
 import { attachControls } from './globe/controls';
-import { createPins } from './globe/pins';
+import { createPins, pinImage } from './globe/pins';
 import { RULES, parseParams } from './game/rules';
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
-import { createRecorder } from './game/replay';
+import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
+import type { Replay } from './game/replay';
 import { loadBest, saveBest } from './game/storage';
 import type { Country, Level, View, WorldData } from './types';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
+import { buildCard } from './ui/share';
 import { createGlobe } from './globe/scene';
 import '@fontsource/fraunces/latin-800.css';
 import '@fontsource/figtree/latin-500.css';
@@ -49,7 +51,7 @@ async function main(): Promise<void> {
   const TOTAL = codes.length;
 
   const pins = createPins(globe);
-  const hud = createHud({ onRestart: () => restart() });
+  const hud = createHud({ onRestart: () => restart(), onStop: () => stopPlayback() });
   const startScreen = createStartScreen({
     level,
     bestTexts: {
@@ -60,14 +62,38 @@ async function main(): Promise<void> {
     onChooseLevel: chooseLevel,
     onStart: start,
   });
+
+  // The run that just ended: its replay feeds both playback and the share card.
+  let lastReplay: Replay | null = null;
+  let lastOrder: string[] = [];
+  let lastStats: {
+    level: Level;
+    totalMs: number;
+    misses: number;
+    splits: number[];
+    newBest: boolean;
+  } | null = null;
+  let shareFile: File | null = null;
+  let sharePending: Promise<File | null> = Promise.resolve(null);
+  let shareGen = 0;
+
   const endScreen = createEndScreen({
     onPlayAgain: () => restart(),
+    onWatchReplay: () => beginPlayback(),
     shareUrl: () => {
       const url = new URL(location.href);
       url.search = '';
       url.searchParams.set('seed', seed);
       url.searchParams.set('level', level);
       return url.toString();
+    },
+    shareFile: () => shareFile,
+    prepareShare: () => sharePending,
+    shareText: () => {
+      if (!lastStats) return 'Terrapin';
+      const label =
+        lastStats.level === 'medium' ? 'Medium' : lastStats.level === 'hard' ? 'Hard' : 'Easy';
+      return `Terrapin ${formatTime(lastStats.totalMs)} on ${label}`;
     },
   });
 
@@ -78,6 +104,15 @@ async function main(): Promise<void> {
 
   let run: RunState | null = null;
   let recorder = createRecorder();
+
+  // Replay playback: a real-time walk through the recorded views and commits. The
+  // player's input is ignored throughout; no best, seed or URL is touched.
+  let playing = false;
+  let playbackFrame = 0;
+  let playbackStart = 0;
+  let playbackCommit = 0;
+  let playbackIndex = 0;
+  let playbackPenalty = 0;
 
   const showFlag = (code: string | null): void => {
     pins.setCurrent(code, rules.showPieceName && code ? names.get(code) : undefined);
@@ -120,15 +155,23 @@ async function main(): Promise<void> {
   }
 
   function start(): void {
+    haltPlayback(); // a new run never inherits the replay's frame callback
     if (started > 0) seed = randomSeed(); // every new run shuffles a new order
     started += 1;
     writeUrl();
     startScreen.hide();
     endScreen.hide();
     hud.show();
+    hud.setPlayback(false);
     clearTimeout(countTimer);
     clearInterval(timer);
     run = null;
+    shareGen += 1; // a card still rendering belongs to the previous run
+    shareFile = null;
+    sharePending = Promise.resolve(null);
+    lastReplay = null;
+    lastOrder = [];
+    lastStats = null;
     showFlag(null);
     hud.setTimer(formatTime(0));
     hud.setCount(0, TOTAL);
@@ -139,6 +182,7 @@ async function main(): Promise<void> {
   function go(): void {
     run = startRun(codes, seed, performance.now());
     recorder = createRecorder();
+    recorder.view(0, globe.getView()); // playback starts exactly where the run did
     showFlag(run.order[run.index]);
     tick();
     timer = setInterval(tick, 100);
@@ -170,18 +214,141 @@ async function main(): Promise<void> {
     tick();
     hud.setCount(TOTAL, TOTAL);
     const replay = recorder.finish(seed, level, run!.finishedMs!);
-    const newBest = saveBest(replay);
-    showFlag(null);
-    endScreen.show({
+    lastReplay = replay;
+    lastOrder = [...run!.order];
+    lastStats = {
       level,
       totalMs: run!.finishedMs!,
       misses: run!.misses,
       splits: run!.splits,
-      newBest,
-    });
+      newBest: false,
+    };
+    lastStats.newBest = saveBest(replay);
+    showFlag(null);
+    hud.hide();
+    endScreen.show(lastStats);
+    prepareShareCard();
+  }
+
+  // Build the card now, not in the tap handler: iOS Safari only allows
+  // navigator.share directly inside the tap, so nothing may be rendered then.
+  function prepareShareCard(): void {
+    const replay = lastReplay;
+    const stats = lastStats;
+    if (!replay || !stats) return;
+    const gen = ++shareGen;
+    shareFile = null;
+    sharePending = buildCard({
+      globe,
+      marks: correctMarks(replay, lastOrder),
+      pinImage,
+      totalMs: stats.totalMs,
+      level: stats.level,
+      misses: stats.misses,
+      seed: replay.seed,
+    })
+      .then((blob) => new File([blob], 'terrapin.png', { type: 'image/png' }))
+      .catch(() => null)
+      .then((file) => {
+        if (gen !== shareGen) return null; // a newer run has started
+        shareFile = file;
+        return file;
+      });
+  }
+
+  function haltPlayback(): void {
+    if (playbackFrame) cancelAnimationFrame(playbackFrame);
+    playbackFrame = 0;
+    playing = false;
+    hud.setPlayback(false);
+  }
+
+  function beginPlayback(): void {
+    const replay = lastReplay;
+    const stats = lastStats;
+    if (!replay || !stats || playing) return;
+    clearTimeout(countTimer);
+    clearInterval(timer);
+    playing = true;
+    playbackStart = performance.now();
+    playbackCommit = 0;
+    playbackIndex = 0;
+    playbackPenalty = 0;
+    endScreen.hide();
+    globe.reset();
+    globe.setView(viewAt(replay, 0));
+    hud.show();
+    hud.setPlayback(true);
+    hud.setTimer(formatTime(0));
+    hud.setCount(0, TOTAL);
+    hud.setCountdown('');
+    showFlag(lastOrder[0] ?? null);
+    pins.update();
+    globe.render();
+    playbackFrame = requestAnimationFrame(playbackStep);
+  }
+
+  function playbackStep(): void {
+    playbackFrame = 0;
+    const replay = lastReplay;
+    const stats = lastStats;
+    if (!playing || !replay || !stats) return;
+    const duration = replayDurationMs(replay);
+    const t = Math.min(duration, performance.now() - playbackStart);
+    while (playbackCommit < replay.commits.length && replay.commits[playbackCommit][0] <= t) {
+      const [at, hit] = replay.commits[playbackCommit];
+      playbackCommit += 1;
+      const view = viewAt(replay, at);
+      if (hit !== null && hit === lastOrder[playbackIndex]) {
+        playbackIndex += 1;
+        globe.fillCountry(hit);
+        pins.plant(hit, [view.lon, view.lat]);
+        hud.setCount(playbackIndex, TOTAL);
+        showFlag(playbackIndex < TOTAL ? lastOrder[playbackIndex] : null);
+      } else {
+        const penalty = RULES[stats.level].penaltyMs;
+        playbackPenalty += penalty;
+        const miss = hit ? names.get(hit) ?? hit : 'ocean';
+        pins.bounce();
+        hud.flash(`Miss: ${miss} (+${penalty / 1000} s)`);
+      }
+    }
+    globe.setView(viewAt(replay, t));
+    hud.setTimer(formatTime(Math.min(replay.totalMs, t + playbackPenalty)));
+    if (t >= duration) {
+      stopPlayback();
+      return;
+    }
+    globe.render();
+    pins.update();
+    playbackFrame = requestAnimationFrame(playbackStep);
+  }
+
+  // Stop or the natural end: back to the end screen over the finished globe (every
+  // correct commit planted and filled), exactly as the run left it.
+  function stopPlayback(): void {
+    if (!playing) return;
+    haltPlayback();
+    if (lastStats) hud.setTimer(formatTime(lastStats.totalMs));
+    hud.hide();
+    hud.setCountdown('');
+    showFlag(null);
+    const replay = lastReplay;
+    const stats = lastStats;
+    if (!replay || !stats) return;
+    globe.reset();
+    for (const mark of correctMarks(replay, lastOrder)) {
+      globe.fillCountry(mark.code);
+      pins.plant(mark.code, mark.at);
+    }
+    globe.setView(viewAt(replay, replayDurationMs(replay)));
+    globe.render();
+    pins.update();
+    endScreen.show(stats);
   }
 
   const onCommit = (): void => {
+    if (playing) return; // playback owns the camera and the commits
     if (!run || run.finishedMs !== null) return; // a finished run is frozen
     const now = performance.now();
     const view = globe.getView();
@@ -212,6 +379,7 @@ async function main(): Promise<void> {
     app,
     () => globe.getView(),
     (v) => {
+      if (playing) return; // input may not move the replay's camera
       globe.setView(v);
       // every camera change during a run is recorded (rate-limited), not just commits,
       // so a replay has the run's whole camera movement
@@ -226,6 +394,7 @@ async function main(): Promise<void> {
   if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
     (window as unknown as Record<string, unknown>).__terrapin = {
       setView: (v: View): void => {
+        if (playing) return;
         globe.setView(v);
         requestRender();
       },
@@ -242,6 +411,11 @@ async function main(): Promise<void> {
         borders: rules.showBorders,
         enlarged: rules.enlargeMicrostates,
         recordedViews: recorder.size().views,
+        playing,
+        replayIndex: playbackIndex,
+        planted: pins.count(),
+        pendingFrame: playing || frame !== 0 || playbackFrame !== 0,
+        shareReady: shareFile !== null,
       }),
     };
   }

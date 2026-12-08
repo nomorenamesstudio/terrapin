@@ -3,13 +3,14 @@
 // layer above the planted flags; this whole HUD shares that top layer.
 import { icon } from './icons';
 
-export function createHud(handlers: { onRestart(): void }): {
+export function createHud(handlers: { onRestart(): void; onStop(): void }): {
   show(): void;
   hide(): void;
   setTimer(text: string): void;
   setCount(done: number, total: number): void;
   flash(text: string): void;
   setCountdown(text: string): void;
+  setPlayback(on: boolean): void;
 } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const hud = document.createElement('div');
@@ -23,6 +24,7 @@ export function createHud(handlers: { onRestart(): void }): {
     <div id="hud-buttons">
       <button id="btn-restart" type="button" aria-label="Restart">${icon('again')}</button>
     </div>
+    <button id="btn-stop" type="button" aria-label="Stop replay" hidden>${icon('stop')}<span>Stop</span></button>
     <div id="status" role="status" aria-live="polite"></div>
     <div id="countdown" role="status" aria-live="assertive"></div>`;
   app.append(hud);
@@ -32,6 +34,9 @@ export function createHud(handlers: { onRestart(): void }): {
   const btn = hud.querySelector<HTMLButtonElement>('#btn-restart')!;
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());
   btn.addEventListener('click', () => handlers.onRestart());
+  const stopBtn = hud.querySelector<HTMLButtonElement>('#btn-stop')!;
+  stopBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  stopBtn.addEventListener('click', () => handlers.onStop());
 
   const status = hud.querySelector<HTMLElement>('#status')!;
   const timer = hud.querySelector<HTMLElement>('#hud-timer')!;
@@ -61,6 +66,15 @@ export function createHud(handlers: { onRestart(): void }): {
       flashTimer = setTimeout(() => {
         status.textContent = '';
       }, 1500);
+    },
+    setPlayback(on: boolean): void {
+      // During a replay the run is frozen: only Stop is offered.
+      btn.hidden = on;
+      stopBtn.hidden = !on;
+      if (on) {
+        status.textContent = '';
+        count.textContent = '';
+      }
     },
   };
 }
