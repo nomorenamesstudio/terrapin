@@ -30,6 +30,7 @@ Disputed areas follow the UN position: Crimea is Ukraine. Applying the same rule
 ## Data
 Natural Earth v5.1.2 GeoJSON. Ukraine, Russia and Cyprus come from `ne_10m_admin_0_countries_ukr`; every other country near Europe from `ne_10m_admin_0_countries`; far-away grey land from `ne_50m_admin_0_countries`. Antarctica is dropped. Built once into a committed JSON file. Flags: `flag-icons`.
 A country's whole geometry counts, overseas parts included.
+Microstates are enlarged (owner decision after the first phone test): VA, MC, SM, LI, MT and AD are scaled up about their own centre until at least 30 km across (CTO value, tunable). The enlarged shape is both drawn and judged, drawn above its neighbours, and wins where they overlap.
 
 ## Rules
 Levels are one rules object each, chosen before a run, fixed during it.
@@ -48,7 +49,7 @@ Levels are one rules object each, chosen before a run, fixed during it.
 - Hard shows coastlines only. Terrain relief is deferred (CTO call).
 
 ## Interaction
-The flag stays at screen centre with a dot showing where it lands. The player moves the globe: drag to aim (turntable, north up), wheel or pinch to zoom, tap/click/Space/Enter to commit, arrows and +/- for keyboard. A drag or pinch never commits. Maximum zoom makes Vatican City at least 40 px wide on a 390 px phone screen.
+The flag stays at screen centre with a dot showing where it lands. The player moves the globe: drag to aim (turntable, north up), wheel or pinch to zoom, tap/click/Space/Enter to commit, arrows and +/- for keyboard. A drag or pinch never commits. Releasing a drag lets the globe glide and slow down; a tap during a glide only stops it. No glide under `prefers-reduced-motion`. Maximum zoom makes Vatican City at least 40 px wide on a 390 px phone screen.
 
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
