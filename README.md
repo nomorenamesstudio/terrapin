@@ -1,0 +1,148 @@
+# Terrapin
+
+Terrapin is a flag and geography speedrun game on a 3D globe, in the browser. A flag on a toothpick waits at the centre of the screen; you spin and zoom the globe until the right country is under it, then plant it as fast as you can.
+
+## How to play
+
+The flag stays fixed at the centre of the screen. A dot under it shows exactly where it will land. You move the globe, not the flag: line the dot up with the country and commit. North stays up, and the globe never rolls.
+
+### Controls
+
+- **Touch:** drag with one finger to turn the globe, pinch to zoom and tap to commit. A gesture that uses two fingers never commits.
+- **Mouse:** drag to turn, scroll to zoom and click to commit. Release a quick drag and the globe glides to a stop; a click during the glide only stops it.
+- **Keyboard:** arrow keys turn, `+` and `-` zoom, and Space or Enter commits. Space and Enter pressed on a focused button stay with that button.
+- **Reduced motion:** a drag doesn’t glide after you let go.
+
+Every run opens with a 3-2-1 count-in. The timer starts when the first flag appears and counts in `m:ss.t`. A correct commit plants the flag and fills the country. A wrong one pops the pin back, adds 2 seconds and leaves the same flag up. You can’t skip.
+
+### Levels
+
+| Level | Country name | Borders | Small states |
+|---|---|---|---|
+| Easy | shown | shown | enlarged |
+| Medium | hidden | shown | enlarged |
+| Hard | hidden | hidden | true size |
+
+Hard keeps the painted coastlines and terrain; it only drops the country border lines. A wrong commit costs 2 seconds at every level.
+
+### Regions
+
+- **Europe** (46)
+- **Africa** (54)
+- **Americas** (35), Central America and the Caribbean included
+- **Asia & Oceania** (63)
+- **World** (197)
+
+Europe is the default and your choice is remembered. Countries outside the chosen region are grey, and the camera opens on the region. Russia plays in both Europe and Asia & Oceania, so the region lists add up to 198 while the World list has 197 countries.
+
+Best times are kept per region and level on this device.
+
+### Share and replay
+
+At the end you get your time, misses and splits at every 10th flag and at the last. **Share** builds a 1080×1350 PNG of the finished run with the time, region, level, misses and seed, plus a link with the seed, level and region. If the browser can share files, you get the native share sheet; otherwise the image downloads and the link is copied. For World, the card uses a flat atlas so all 197 flags fit. **Watch replay** plays the run you just finished back in real time, camera moves and commits included. The replay stays on your device and never travels in a share link.
+
+Every run shuffles a new order. A shared link’s seed seeds the first run only, then leaves the address bar.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL Vite prints.
+
+```bash
+npm run build
+npx vite preview
+```
+
+`npm run build` type-checks with `tsc --noEmit` and bundles to `dist/`. There’s no `preview` script, so `npx vite preview` serves `dist/` on port 4173 by default.
+
+```bash
+npm run test
+npm run e2e
+```
+
+`npm run test` runs the Vitest unit tests in `tests/`. `npm run e2e` runs Playwright: it builds a test bundle to `dist-test/` and starts a preview server on port 4174 itself. The first time, install the browser with `npx playwright install`. The e2e run also includes the axe accessibility checks.
+
+### Asset scripts
+
+The built files live in `public/` and are committed, so you only need these when the data or art changes.
+
+| Script | What it does |
+|---|---|
+| `npm run data` | Downloads Natural Earth 5.1.2 when it isn’t cached in `.cache/`, then writes `public/data/world.json` with all land, 197 playable countries and the enlarged small-state variants. |
+| `npm run flags` | Copies the 197 flag SVGs from `node_modules/flag-icons` to `public/flags/`. Switzerland and Vatican City use their square variants. |
+| `npm run texture` | Downloads NASA Blue Marble once, then bakes `public/textures/land.jpg` and `ocean.jpg`. |
+| `npm run loader` | Bakes the loading screen’s low-poly globe and the 46 Europe flags it picks from into `public/loader/`, using `public/data/world.json` and `public/flags/`. |
+
+Run `data`, then `flags`, then `loader`; `texture` is independent. `data` and `texture` need network access on a fresh checkout.
+
+## Map and borders
+
+Country shapes, borders and coastlines come from **Natural Earth 5.1.2**. The build uses four files:
+
+- `ne_10m_admin_0_countries_ukr` for Ukraine, Russia, Cyprus, Morocco, Western Sahara and Somalia.
+- `ne_10m_admin_0_countries_pse` for Israel, Palestine and Syria.
+- `ne_10m_admin_0_countries` for countries near Europe and small states.
+- `ne_50m_admin_0_countries` for the rest.
+
+Detail is picked per country: 10m near Europe and for countries under 30,000 km², 50m for the large ones. Antarctica is dropped.
+
+The playable list is exactly **193 UN members plus Vatican City, Palestine, Kosovo and Taiwan: 197 countries**. No other territory gets a flag; those land masses are drawn grey. A country’s whole geometry counts, overseas parts included: French Guiana is France, Hawaii is the US. Drawing and hit testing use the same polygons, so the shape on screen is the shape that counts.
+
+Small states are enlarged on Easy and Medium and true size on Hard. The build grows their main islands toward 30 km across. The enlarged shape is drawn above its neighbours and is what the hit test judges, so it wins where they overlap.
+
+### Disputed places
+
+**Judged as** means the country a pinned dot counts for.
+
+| Place | Drawn as | Judged as |
+|---|---|---|
+| Crimea | Ukraine | Ukraine |
+| Northern Cyprus | Cyprus, the whole island | Cyprus |
+| Somaliland | Somalia | Somalia |
+| Western Sahara | its own territory, grey because it isn’t playable | no target: a commit there is a miss |
+| Golan Heights | Syria | Syria |
+| Jerusalem | West Jerusalem as Israel, East Jerusalem as Palestine | the same split |
+| Palestine | Palestine, the West Bank and Gaza | Palestine |
+| Kosovo | Kosovo, its own country | Kosovo |
+| Taiwan | Taiwan, its own country | Taiwan |
+| Kashmir | as Natural Earth draws it: the Indian- and Pakistan-administered parts and Aksai Chin as India, Pakistan and China | whichever of those countries is under the pin |
+
+Kosovo is an owner decision, not the UN rule. Kashmir is left as Natural Earth draws it. The `_ukr` and `_pse` files carry the UN position for Crimea, Cyprus, Western Sahara, Somaliland, the Golan and Jerusalem. Taiwan is its own country in the 197 list.
+
+## Privacy
+
+The game runs entirely in your browser. There’s no account, backend, analytics or tracking. The only requests are for the app’s own files (HTML, JS, CSS, fonts, `world.json`, flags, textures and loader art) from wherever you loaded it. The only external link is the studio credit, and it opens only when you click it.
+
+Everything the game remembers sits in `localStorage` on this device:
+
+- `terrapin.theme` — System, Light or Dark.
+- `terrapin.globeStyle` — Atlas or Low-poly.
+- `terrapin.region` — the last region you picked.
+- `terrapin.best.<level>` for Europe and `terrapin.best.<region>.<level>` for the other regions — your best run for that region and level, including its replay (seed, camera positions, commits and time).
+- `terrapin.stats` — runs started and finished, total misses, and up to 500 finished runs.
+
+The reset in Statistics clears the history and best times. A blocked or full storage just means the game stops remembering; it never stops a run. When you share, the image and link go to whatever app you pick; the game doesn’t upload them anywhere itself.
+
+## Credits
+
+| Asset | Used for | Licence |
+|---|---|---|
+| Natural Earth 5.1.2 | country shapes, borders and coastlines | public domain |
+| NASA Blue Marble Next Generation, August 2004, topography and bathymetry | painted terrain and ocean | public domain |
+| flag-icons 7.6.0 | the 197 flags | MIT |
+| Phosphor Icons 2.1.1 | UI icons | MIT |
+| Fraunces 5.3.1 | display type | SIL Open Font License 1.1 |
+| Figtree 5.3.1 | UI type | SIL Open Font License 1.1 |
+| three.js 0.187.0 | 3D globe | MIT |
+| d3-geo 3.1.2 | spherical geometry and point-in-polygon | ISC |
+| earcut 3.2.4 | triangulation | ISC |
+
+Build and test tools (Vite, TypeScript, sharp, Vitest, Playwright and axe-core) don’t ship in the built site.
+
+---
+
+Made with ♥ by [No More Names Studio](https://nomorenames.studio).
