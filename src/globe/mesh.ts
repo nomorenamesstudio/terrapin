@@ -1,14 +1,56 @@
 // Country meshes on the unit sphere. Triangulation happens in lon/lat with earcut;
 // interior edges longer than 2 degrees are split at their midpoint and the new vertex
 // is normalised onto the sphere. Boundary edges are never split: they carry the rings
-// that the hit test judges, so the drawn outline is exactly the judged outline.
+// that the hit test judges, so the detailed border lines and the fill edge are the
+// judged outline. Only the far-view border bands use simplified copies (borders.ts).
 import earcut from 'earcut';
 import { SphereGeometry } from 'three';
-import type { Country, LonLat } from '../types';
+import type { Country, LonLat, Ring } from '../types';
 
 const DEG = Math.PI / 180;
 const RAD = 180 / Math.PI;
 const MAX_INTERIOR_EDGE_DEG = 2;
+
+/**
+ * Douglas-Peucker on the lon/lat plane for the drawn overview borders only. The
+ * judged rings are untouched: hits always use the unsimplified data. Closed in,
+ * closed out; a ring is never reduced below three points.
+ */
+export function simplifyRing(ring: Ring, toleranceDeg: number): Ring {
+  if (ring.length <= 4) return ring;
+  const pts = ring.slice(0, -1); // work on the open ring, close it again at the end
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length > 0) {
+    const [a, b] = stack.pop()!;
+    const [ax, ay] = pts[a];
+    const [bx, by] = pts[b];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    let worst = 0;
+    let at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const [x, y] = pts[i];
+      const d =
+        len === 0 ? Math.hypot(x - ax, y - ay) : Math.abs((x - ax) * dy - (y - ay) * dx) / len;
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (worst > toleranceDeg && at > 0) {
+      keep[at] = 1;
+      stack.push([a, at], [at, b]);
+    }
+  }
+  const out: Ring = [];
+  for (let i = 0; i < pts.length; i++) if (keep[i]) out.push(pts[i]);
+  if (out.length < 3) return ring;
+  out.push(out[0]);
+  return out;
+}
 
 export function lonLatToVec(p: LonLat): [number, number, number] {
   const lat = p[1] * DEG;

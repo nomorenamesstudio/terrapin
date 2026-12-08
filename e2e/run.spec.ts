@@ -98,6 +98,13 @@ test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, best surviv
   const endAxe = await new AxeBuilder({ page }).analyze();
   expect(endAxe.violations).toEqual([]);
 
+  // A new order stays available on the end screen: new seed, written into the URL.
+  await page.getByRole('button', { name: 'New order' }).click();
+  const newOrderState = await page.evaluate(() => window.__terrapin.state());
+  expect(newOrderState.index).toBe(0);
+  expect(newOrderState.seed).not.toBe(SEED);
+  expect(page.url()).toContain(`seed=${newOrderState.seed}`);
+
   // the personal best survives a reload and shows on the start screen
   await page.reload();
   await expect(page.locator('#start-screen')).toBeVisible();
@@ -119,13 +126,9 @@ test('touch buttons: clicking never commits; Space on a focused button restarts 
   expect(s.misses).toBe(0);
   expect(s.seed).toBe(SEED);
 
-  // New order: a new seed, written into the URL
-  await commitOne(page, order[0]);
-  await page.getByRole('button', { name: 'New order' }).click();
-  s = await page.evaluate(() => window.__terrapin.state());
-  expect(s.index).toBe(0);
-  expect(s.seed).not.toBe(SEED);
-  expect(page.url()).toContain(`seed=${s.seed}`);
+  // the in-run HUD has Restart only: a new order is an end-of-run choice
+  await expect(page.locator('#hud-buttons button')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
 
   // Space on a focused button activates the button and does not also commit
   await commitOne(page, order[0]);
@@ -219,6 +222,35 @@ test('a seed from the URL is shown as text, never parsed as HTML', async ({ page
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
   await expect(page.locator('#start-seed output')).toHaveText(seed);
   expect(await page.locator('#start-seed img').count()).toBe(0);
+});
+
+test('borders and grey land stay cheap at phone size', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  const stats = async () => page.evaluate(() => window.__terrapin.stats());
+  await page.waitForTimeout(300);
+
+  // Far views use merged border bands; closer zoom uses the exact judged rings
+  // split into frustum-culled cells.
+  const far = await stats();
+  console.log(`far: ${far.calls} draw calls, ${far.triangles} triangles`);
+  expect(far.calls).toBeLessThanOrEqual(10);
+  expect(far.triangles).toBeLessThan(600_000);
+
+  await page.evaluate(() => window.__terrapin.setView({ lon: 10, lat: 49, zoom: 0.15 }));
+  await page.waitForTimeout(300);
+  const near = await stats();
+  console.log(`near: ${near.calls} draw calls, ${near.triangles} triangles`);
+  expect(near.calls).toBeLessThanOrEqual(60);
+  expect(near.triangles).toBeLessThan(600_000);
+
+  await page.evaluate(() => window.__terrapin.setView({ lon: 14.8, lat: 46.1, zoom: 0.03 }));
+  await page.waitForTimeout(300);
+  const close = await stats();
+  console.log(`close: ${close.calls} draw calls, ${close.triangles} triangles`);
+  expect(close.calls).toBeLessThanOrEqual(60);
+  expect(close.triangles).toBeLessThan(600_000);
 });
 
 test('the globe appears even when textures arrive late, without any input', async ({ page }) => {

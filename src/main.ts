@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   const TOTAL = codes.length;
 
   const pins = createPins(globe);
-  const hud = createHud({ onRestart: () => restart(), onNewOrder: () => newOrder() });
+  const hud = createHud({ onRestart: () => restart() });
   const startScreen = createStartScreen({
     seed,
     level,

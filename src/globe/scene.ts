@@ -4,22 +4,40 @@
 // The camera always looks at the globe centre, so the screen centre is exactly
 // [view.lon, view.lat] and the hit test needs no raycast.
 import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
 import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
+import { chunkBorders, detailedBorders, overviewBorders } from './borders';
+import { landGroups } from './land';
 import { MICROSTATES } from '../types';
 import type { Country, LonLat, View, WorldData } from '../types';
 
 const SPACE = '#02040a';
 const OCEAN_TEX = './textures/ocean.jpg';
 const LAND_TEX = './textures/land.jpg';
-const BORDER = '#4a3418';
-const BORDER_OPACITY = 0.72;
+const BORDER = '#241708';
+const BORDER_WIDTH_PX = 1.5;
+// Drawn-border detail by zoom: the tolerance is picked to keep the polyline's
+// drawn segments a couple of pixels long, so the fat line never turns into beads.
+// Below the last band the exact judged rings are drawn from 10 degree detail cells,
+// which the frustum culls.
+const BORDER_BANDS = [
+  { minZoom: 0.8, tolerance: 0.15 },
+  { minZoom: 0.3, tolerance: 0.06 },
+] as const;
 const FILL = '#cc523a'; // brick red
 const FILL_OPACITY = 0.65;
 const GLOW = '235,215,160';
-// Microstates are drawn a hair above their hosts so they sit on top without
-// z-fighting; at the zoom levels they matter, the parallax is sub-pixel.
+// Depth order at the surface: planted tint, then borders. Microstates are drawn a
+// hair above their hosts so they sit on top without z-fighting; at the zoom levels
+// they matter, the parallax is sub-pixel.
+const FILL_LIFT = 1.00008;
+const BORDER_LIFT = 1.00012;
 const MICRO_LIFT = 1.0002;
+const MICRO_FILL_LIFT = 1.00025;
+const MICRO_BORDER_LIFT = 1.0003;
 
 export function createGlobe(
   canvas: HTMLCanvasElement,
@@ -40,6 +58,22 @@ export function createGlobe(
 } {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+  // One shared fat-line material: screen-space width, so borders stay readable at
+  // every zoom on phone pixel densities. Resolution is updated on resize.
+  const borderMaterial = new LineMaterial({
+    color: BORDER,
+    linewidth: BORDER_WIDTH_PX,
+    transparent: true,
+    alphaToCoverage: true,
+  });
+  // The addon extends every segment by half a line width at both ends. With the
+  // dense judged rings that reads as beads on a phone; butt joins let the same
+  // geometry draw as one smooth stroke.
+  borderMaterial.vertexShader = borderMaterial.vertexShader
+    .replace('offset += - dir;', '')
+    .replace('offset += dir;', '');
+  borderMaterial.resolution.set(1, 1);
 
   const scene = new THREE.Scene();
   // The starry sky is the scene background (equirectangular canvas), not a sphere:
@@ -92,8 +126,35 @@ export function createGlobe(
   );
 
   // One merged land mesh (and one merged microstate mesh) per shape set: the whole
-  // world draws in one call. The variant set replaces the base by visibility.
-  type LandSet = { land: THREE.Mesh; micro: THREE.Mesh; borders: THREE.LineSegments; microBorders: THREE.LineSegments };
+  // world draws in one call. Borders are fat lines: one merged geometry per zoom band
+  // for far views, and detailed sets split into 10 degree cells so the frustum culls
+  // the far side and off-screen coasts. The variant set replaces the base by visibility.
+  type BorderObjects = { bands: LineSegments2[]; detail: LineSegments2[] };
+  type LandSet = {
+    land: THREE.Mesh;
+    micro: THREE.Mesh;
+    borders: BorderObjects;
+    microBorders: BorderObjects;
+  };
+  const fatLine = (segments: Float32Array, lift: number, renderOrder: number): LineSegments2 => {
+    const line = new LineSegments2(
+      new LineSegmentsGeometry().setPositions(segments),
+      borderMaterial,
+    );
+    line.scale.setScalar(lift);
+    line.renderOrder = renderOrder;
+    scene.add(line);
+    return line;
+  };
+  const buildBorders = (countries: Country[], lift: number, renderOrder: number): BorderObjects => {
+    const bands = BORDER_BANDS.map(({ tolerance }) =>
+      fatLine(overviewBorders(countries, tolerance), lift, renderOrder),
+    );
+    const detail = [...chunkBorders(detailedBorders(countries)).values()].map((segments) =>
+      fatLine(segments, lift, renderOrder),
+    );
+    return { bands, detail };
+  };
   const buildSet = (countries: Country[]): LandSet => {
     const plain: Country[] = [];
     const micro: Country[] = [];
@@ -102,11 +163,12 @@ export function createGlobe(
     const landMicro = mergedMesh(micro, landTexture);
     landMicro.scale.setScalar(MICRO_LIFT);
     scene.add(land, landMicro);
-    const borders = mergedLines(plain);
-    const microBorders = mergedLines(micro);
-    microBorders.scale.setScalar(MICRO_LIFT);
-    scene.add(borders, microBorders);
-    return { land, micro: landMicro, borders, microBorders };
+    return {
+      land,
+      micro: landMicro,
+      borders: buildBorders(plain, BORDER_LIFT, 3),
+      microBorders: buildBorders(micro, MICRO_BORDER_LIFT, 4),
+    };
   };
   const baseSet = buildSet(data.countries);
   const variantByCode = new Map(data.enlargedMicrostates.map((c) => [c.code, c]));
@@ -120,15 +182,6 @@ export function createGlobe(
   // Italy (holes removed). Everything else shares geometry with the base set, but
   // merging only needs the differing countries drawn from the same data.
   let microstatesEnlarged = false;
-  const applySet = (): void => {
-    const active = variantSet && microstatesEnlarged ? variantSet : baseSet;
-    const inactive = variantSet && microstatesEnlarged ? baseSet : variantSet;
-    if (inactive)
-      for (const obj of [inactive.land, inactive.micro, inactive.borders, inactive.microBorders])
-        obj.visible = false;
-    for (const obj of [active.land, active.micro]) obj.visible = true;
-    applyVisibility();
-  };
 
   const fills = new Map<string, THREE.Mesh>();
   const activeCountry = (code: string): Country | undefined => {
@@ -136,12 +189,31 @@ export function createGlobe(
     return variantByCode.get(code) ?? data.countries.find((c) => c.code === code);
   };
 
+  const objectsOf = (set: LandSet): THREE.Object3D[] => [
+    set.land,
+    set.micro,
+    ...set.borders.bands,
+    ...set.borders.detail,
+    ...set.microBorders.bands,
+    ...set.microBorders.detail,
+  ];
+  const bandFor = (zoom: number): number => BORDER_BANDS.findIndex((b) => zoom >= b.minZoom);
   let bordersVisible = true;
+  let borderBand = bandFor(START_VIEW.zoom);
   const applyVisibility = (): void => {
     const active = variantSet && microstatesEnlarged ? variantSet : baseSet;
-    active.borders.visible = bordersVisible;
-    active.microBorders.visible = bordersVisible;
+    const inactive = variantSet && microstatesEnlarged ? baseSet : variantSet;
+    if (inactive) for (const obj of objectsOf(inactive)) obj.visible = false;
+    active.land.visible = true;
+    active.micro.visible = true;
+    for (const group of [active.borders, active.microBorders]) {
+      group.bands.forEach((line, i) => (line.visible = bordersVisible && i === borderBand));
+      for (const line of group.detail) line.visible = bordersVisible && borderBand === -1;
+    }
     dirty = true;
+  };
+  const applySet = (): void => {
+    applyVisibility();
   };
   const resetCallbacks: (() => void)[] = [];
 
@@ -168,7 +240,11 @@ export function createGlobe(
   return {
     setView(v: View): void {
       view = v;
-      dirty = true;
+      const band = bandFor(v.zoom);
+      if (band !== borderBand) {
+        borderBand = band;
+        applyVisibility();
+      } else dirty = true;
     },
     getView(): View {
       return { ...view };
@@ -195,7 +271,8 @@ export function createGlobe(
           opacity: FILL_OPACITY,
           depthWrite: false,
         });
-        mesh.scale.setScalar(MICROSTATES.has(code) ? MICRO_LIFT + 0.0001 : 1.0001);
+        mesh.scale.setScalar(MICROSTATES.has(code) ? MICRO_FILL_LIFT : FILL_LIFT);
+        mesh.renderOrder = 2;
         scene.add(mesh);
         fills.set(code, mesh);
         overlay = mesh;
@@ -206,6 +283,7 @@ export function createGlobe(
     reset(): void {
       for (const mesh of fills.values()) mesh.visible = false;
       bordersVisible = true;
+      borderBand = bandFor(START_VIEW.zoom);
       applyVisibility();
       view = { ...START_VIEW };
       dirty = true;
@@ -218,6 +296,7 @@ export function createGlobe(
       if (w !== lastW || h !== lastH) {
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
+        borderMaterial.resolution.set(w, h);
         lastW = w;
         lastH = h;
         dirty = true;
@@ -255,47 +334,59 @@ export function createGlobe(
 }
 
 // One merged mesh from many countries: positions/uvs concatenated, indices offset.
+// Each vertex carries `play` = 1 for a playable country, 0 for grey land; the land
+// material desaturates the grey vertices, so the whole world stays one draw call.
 function mergedMesh(countries: Country[], texture: THREE.Texture): THREE.Mesh {
   const meshes = countries.map((c) => buildCountryMesh(c));
   const totalVerts = meshes.reduce((n, m) => n + m.positions.length / 3, 0);
   const positions = new Float32Array(totalVerts * 3);
   const uvs = new Float32Array(totalVerts * 2);
+  const play = new Float32Array(totalVerts);
   const indices = new Uint32Array(meshes.reduce((n, m) => n + m.indices.length, 0));
+  const playable = new Set(landGroups(countries).playable.map((c) => c.code));
   let vAt = 0;
   let iAt = 0;
-  for (const m of meshes) {
+  for (let n = 0; n < meshes.length; n++) {
+    const m = meshes[n];
+    const verts = m.positions.length / 3;
     positions.set(m.positions, vAt * 3);
     uvs.set(m.uvs, vAt * 2);
+    play.fill(playable.has(countries[n].code) ? 1 : 0, vAt, vAt + verts);
     for (let i = 0; i < m.indices.length; i++) indices[iAt + i] = m.indices[i] + vAt;
-    vAt += m.positions.length / 3;
+    vAt += verts;
     iAt += m.indices.length;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('play', new THREE.BufferAttribute(play, 1));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+  return new THREE.Mesh(geometry, landMaterial(texture));
 }
 
-function mergedLines(countries: Country[]): THREE.LineSegments {
-  const chunks: Float32Array[] = [];
-  for (const country of countries) {
-    const { borders } = buildCountryMesh(country);
-    if (borders.length > 0) chunks.push(borders);
-  }
-  const total = chunks.reduce((n, c) => n + c.length, 0);
-  const merged = new Float32Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    merged.set(c, at);
-    at += c.length;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(merged, 3));
-  return new THREE.LineSegments(
-    geometry,
-    new THREE.LineBasicMaterial({ color: BORDER, transparent: true, opacity: BORDER_OPACITY }),
-  );
+// The painted terrain, desaturated to a flat grey for land outside the playable 46.
+// Grey keeps the terrain's luminance, so relief shading still reads, but hue is gone.
+function landMaterial(texture: THREE.Texture): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ map: texture });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float play;\nvarying float vPlay;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlay = play;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vPlay;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        if (vPlay < 0.5) {
+          float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          diffuseColor.rgb = mix(vec3(lum), vec3(0.20, 0.21, 0.22), 0.6) * 0.85;
+        }`,
+      );
+  };
+  return material;
 }
 
 // Seeded stars as an equirectangular scene background, as in the mockup.
