@@ -77,6 +77,7 @@ test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, share copie
   });
   await page.goto(`/?seed=${SEED}&level=easy`);
 
+  await expect(page.locator('#loader')).toHaveCount(0); // axe checks the start screen, not the loader's fading lines
   const startAxe = await new AxeBuilder({ page }).analyze();
   expect(startAxe.violations).toEqual([]);
   await page.getByRole('button', { name: 'Start' }).click();

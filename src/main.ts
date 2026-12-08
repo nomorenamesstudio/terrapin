@@ -242,6 +242,7 @@ async function main(): Promise<void> {
       globe,
       marks: correctMarks(replay, lastOrder),
       pinImage,
+      name: (code) => names.get(code) ?? code,
       totalMs: stats.totalMs,
       level: stats.level,
       misses: stats.misses,
@@ -433,6 +434,6 @@ main().catch((error: unknown) => {
   console.error(error);
   const loader = document.querySelector('#loader');
   loader?.classList.add('failed');
-  const text = loader?.querySelector('span');
+  const text = loader?.querySelector('#loader-message');
   if (text) text.textContent = 'Could not load. Check your connection and reload.';
 });
