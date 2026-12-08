@@ -52,6 +52,10 @@ Levels are one rules object each, chosen before a run, fixed during it.
 ## Interaction
 The flag stays at screen centre with a dot showing where it lands. The player moves the globe: drag to aim (turntable, north up), wheel or pinch to zoom, tap/click/Space/Enter to commit, arrows and +/- for keyboard. A drag or pinch never commits. Releasing a drag lets the globe glide and slow down; a tap during a glide only stops it. No glide under `prefers-reduced-motion`. Maximum zoom makes Vatican City at least 40 px wide on a 390 px phone screen.
 
+## Pins (owner, after trying flags)
+Toothpick flags: the stick runs down one side of the flag, not its middle. The flag in hand has a pointed tip and is always above planted flags. Each flag keeps its own proportions.
+Restart and a new random order are available by touch during a run and on the end screen. The default seed stays the daily one.
+
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
 - Replay: camera states and commits with timestamps, plus seed and level. Stored locally for the personal best, playable back in the app. Local only, so share links carry seed and level, not the replay.
