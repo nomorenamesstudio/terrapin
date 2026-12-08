@@ -2,9 +2,10 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { activeWorld, countryAt } from '../src/data/hitTest';
+import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
 import { formatTime } from '../src/game/run';
+import { REGION_CODES, REGION_SET } from '../src/regions';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-share';
@@ -13,14 +14,9 @@ test.beforeEach(async ({ page }) => {
     (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
   });
 });
-const PLAYABLE =
-  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
-    ' ',
-  );
-
-const world: WorldData = JSON.parse(readFileSync('public/data/europe.json', 'utf8'));
-const easy = activeWorld(world, true);
-const order = shuffle([...PLAYABLE].sort(), SEED);
+const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
+const easy = regionWorld(world, REGION_SET.europe, true);
+const order = shuffle([...REGION_CODES.europe].sort(), SEED);
 const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
 
 const interiorCache = new Map<string, { lon: number; lat: number }>();
@@ -183,6 +179,7 @@ test('Share hands the image and link to navigator.share; a cancelled sheet is no
   expect(shared[0].type).toBe('image/png');
   expect(shared[0].text).toContain(`seed=${seed}`);
   expect(shared[0].text).toContain('level=easy');
+  expect(shared[0].text).toContain('region=europe');
   expect(downloads).toBe(0);
 });
 
@@ -210,6 +207,7 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   const shared = await page.evaluate(() => navigator.clipboard.readText());
   expect(shared).toContain(`seed=${seed}`);
   expect(shared).toContain('level=easy');
+  expect(shared).toContain('region=europe');
 
   // the shared link opens the same seed, level and first flag
   await page.goto(shared);

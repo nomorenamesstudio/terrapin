@@ -1,9 +1,11 @@
 import type { Level, LonLat, View } from '../types';
+import type { Region } from '../regions';
 
 export type Replay = {
   v: 1;
   seed: string;
   level: Level;
+  region: Region;
   totalMs: number;
   views: [t: number, lon: number, lat: number, zoom: number][];
   commits: [t: number, hit: string | null][];
@@ -18,7 +20,7 @@ const wrapLon = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 1
 export function createRecorder(): {
   view(t: number, v: View): void;
   commit(t: number, hit: string | null): void;
-  finish(seed: string, level: Level, totalMs: number): Replay;
+  finish(seed: string, level: Level, region: Region, totalMs: number): Replay;
   size(): { views: number; commits: number };
 } {
   const views: Replay['views'] = [];
@@ -44,8 +46,8 @@ export function createRecorder(): {
       }
       commits.push([t, hit]);
     },
-    finish(seed, level, totalMs) {
-      return { v: 1, seed, level, totalMs, views, commits };
+    finish(seed, level, region, totalMs) {
+      return { v: 1, seed, level, region, totalMs, views, commits };
     },
     size() {
       return { views: views.length, commits: commits.length };

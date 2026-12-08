@@ -1,6 +1,8 @@
 // Start and end screens, per the approved Mix mockup: cream Fraunces type on the
 // globe veil, yellow primary pills and cream-outlined secondary ones.
-import { formatTime } from '../game/run';
+import { formatTime, splitFlagCount } from '../game/run';
+import { REGION_CODES, REGION_LABEL, REGION_ORDER } from '../regions';
+import type { Region } from '../regions';
 import type { Level } from '../types';
 import { icon } from './icons';
 import { downloadBlob } from './share';
@@ -15,10 +17,12 @@ const HINT: Record<Level, string> = {
 
 export function createStartScreen(opts: {
   level: Level;
-  bestTexts: Record<Level, string | null>;
+  region: Region;
+  bestText(region: Region, level: Level): string | null;
   onChooseLevel(level: Level): void;
+  onChooseRegion(region: Region): void;
   onStart(): void;
-}): { show(): void; hide(): void; setBestText(level: Level, text: string | null): void } {
+}): { show(): void; hide(): void } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const el = document.createElement('div');
   el.id = 'start-screen';
@@ -29,6 +33,12 @@ export function createStartScreen(opts: {
     <div class="veil"></div>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
+      <div id="start-regions" role="group" aria-label="Region">
+        ${REGION_ORDER.map(
+          (r) =>
+            `<button type="button" data-region="${r}" aria-pressed="${r === opts.region}">${REGION_LABEL[r]}</button>`,
+        ).join('')}
+      </div>
       <div id="start-levels" role="group" aria-label="Difficulty">
         ${LEVELS.map(
           (l) =>
@@ -41,33 +51,41 @@ export function createStartScreen(opts: {
     </div>`;
   app.append(el);
 
-  let current = opts.level;
-  const best: Record<Level, string | null> = { ...opts.bestTexts };
+  let currentRegion = opts.region;
+  let currentLevel = opts.level;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
   const foot = el.querySelector<HTMLElement>('#start-foot')!;
 
   const paint = (): void => {
-    hint.textContent = HINT[current];
-    const bestText = best[current];
+    hint.textContent = HINT[currentLevel];
+    const bestText = opts.bestText(currentRegion, currentLevel);
+    const count = REGION_CODES[currentRegion].length;
     foot.textContent = bestText
-      ? `Best ${bestText} \u00b7 Europe, 46 flags. New order every run.`
-      : 'Europe, 46 flags. New order every run.';
+      ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
+      : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`;
   };
   paint();
 
-  const setBestText = (level: Level, text: string | null): void => {
-    best[level] = text;
-    if (level === current) paint();
+  const press = (selector: string, pressed: Element): void => {
+    for (const b of el.querySelectorAll(selector))
+      b.setAttribute('aria-pressed', String(b === pressed));
   };
 
+  el.querySelector('#start-regions')!.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-region]');
+    if (!btn) return;
+    currentRegion = (btn as HTMLElement).dataset.region as Region;
+    press('button[data-region]', btn);
+    paint();
+    opts.onChooseRegion(currentRegion);
+  });
   el.querySelector('#start-levels')!.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest('button[data-level]');
     if (!btn) return;
-    current = (btn as HTMLElement).dataset.level as Level;
-    for (const b of el.querySelectorAll('button[data-level]'))
-      b.setAttribute('aria-pressed', String(b === btn));
+    currentLevel = (btn as HTMLElement).dataset.level as Level;
+    press('button[data-level]', btn);
     paint();
-    opts.onChooseLevel(current);
+    opts.onChooseLevel(currentLevel);
   });
   el.querySelector<HTMLButtonElement>('#btn-start')!.addEventListener('click', () => {
     opts.onStart();
@@ -80,7 +98,6 @@ export function createStartScreen(opts: {
     hide(): void {
       el.hidden = true;
     },
-    setBestText,
   };
 }
 
@@ -108,7 +125,14 @@ export function createEndScreen(opts: {
   prepareShare(): Promise<File | null>;
   shareText(): string;
 }): {
-  show(stats: { level: Level; totalMs: number; misses: number; splits: number[]; newBest: boolean }): void;
+  show(stats: {
+    level: Level;
+    total: number;
+    totalMs: number;
+    misses: number;
+    splits: number[];
+    newBest: boolean;
+  }): void;
   hide(): void;
 } {
   const app = document.querySelector<HTMLElement>('#app')!;
@@ -202,7 +226,7 @@ export function createEndScreen(opts: {
         const row = document.createElement('div');
         row.className = 'row';
         const at = document.createElement('span');
-        at.textContent = `${Math.min((i + 1) * 10, 46)} flags`;
+        at.textContent = `${splitFlagCount(i, stats.total)} flags`;
         const t = document.createElement('span');
         t.textContent = formatTime(ms);
         row.append(at, t);

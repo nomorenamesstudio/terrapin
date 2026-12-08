@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach } from 'vitest';
 import { shuffle } from '../src/game/rng';
 import { RULES, parseParams } from '../src/game/rules';
-import { commit, elapsedMs, formatTime, startRun } from '../src/game/run';
+import { commit, elapsedMs, formatTime, splitFlagCount, startRun } from '../src/game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from '../src/game/replay';
 import { loadBest, saveBest } from '../src/game/storage';
 import type { Replay } from '../src/game/replay';
@@ -27,15 +27,25 @@ describe('shuffle', () => {
 });
 
 describe('parseParams', () => {
-  it('reads seed and level', () => {
-    expect(parseParams('?seed=abc&level=hard')).toEqual({ seed: 'abc', level: 'hard' });
-    expect(parseParams('seed=x&level=medium')).toEqual({ seed: 'x', level: 'medium' });
+  it('reads seed, level and region', () => {
+    expect(parseParams('?seed=abc&level=hard&region=africa')).toEqual({
+      seed: 'abc',
+      level: 'hard',
+      region: 'africa',
+    });
+    expect(parseParams('seed=x&level=medium')).toEqual({ seed: 'x', level: 'medium', region: null });
   });
 
-  it('falls back to no seed and easy on bad or missing params', () => {
-    expect(parseParams('')).toEqual({ seed: null, level: 'easy' });
-    expect(parseParams('?level=bogus&seed=')).toEqual({ seed: null, level: 'easy' });
-    expect(parseParams('?level=normal')).toEqual({ seed: null, level: 'easy' }); // renamed to medium
+  it('falls back to no seed and easy on bad or missing level params', () => {
+    expect(parseParams('')).toEqual({ seed: null, level: 'easy', region: null });
+    expect(parseParams('?level=bogus&seed=')).toEqual({ seed: null, level: 'easy', region: null });
+    expect(parseParams('?level=normal')).toEqual({ seed: null, level: 'easy', region: null }); // renamed to medium
+  });
+
+  it('falls back to Europe on an unknown region, and leaves it absent otherwise', () => {
+    expect(parseParams('?region=mars').region).toBe('europe');
+    expect(parseParams('?region=world').region).toBe('world');
+    expect(parseParams('?region=').region).toBeNull();
   });
 
   it('caps the seed at 64 characters', () => {
@@ -118,6 +128,13 @@ describe('run state', () => {
     expect(formatTime(59999)).toBe('0:59.9');
     expect(formatTime(60000)).toBe('1:00.0');
   });
+
+  it('labels the last split with the region total, not a hardcoded 46', () => {
+    expect(splitFlagCount(0, 46)).toBe(10);
+    expect(splitFlagCount(4, 46)).toBe(46);
+    expect(splitFlagCount(19, 197)).toBe(197);
+    expect(splitFlagCount(0, 5)).toBe(5);
+  });
 });
 
 describe('replay', () => {
@@ -134,7 +151,7 @@ describe('replay', () => {
     rec.commit(95, 'DE'); // always stores the current view, then the commit
     rec.view(96, D); // rate-skipped as a sample...
     rec.commit(100, 'FR'); // ...but still the current view when the next commit lands
-    const replay = rec.finish('seed', 'easy', 60000);
+    const replay = rec.finish('seed', 'easy', 'europe', 60000);
     expect(replay.views).toEqual([
       [0, 15, 52, 1.5],
       [80, 17, 52, 1.5],
@@ -153,6 +170,7 @@ describe('replay', () => {
       v: 1,
       seed: 's',
       level: 'easy',
+      region: 'europe',
       totalMs: 100,
       views: [
         [0, 179, 0, 1],
@@ -180,7 +198,7 @@ describe('replay', () => {
     };
     step('XX', 500); // one miss, +2000
     for (let i = 0; i < 46; i++) step(state.order[i], 1000);
-    const replay = rec.finish('demo', 'easy', state.finishedMs!);
+    const replay = rec.finish('demo', 'easy', 'europe', state.finishedMs!);
 
     let replayed = startRun(CODES, 'demo', 0);
     for (const [time, hit] of replay.commits)
@@ -194,6 +212,7 @@ describe('replay', () => {
       v: 1,
       seed: 's',
       level: 'easy',
+      region: 'europe',
       totalMs: 150,
       views: [
         [0, 10, 50, 1.5],
@@ -217,6 +236,7 @@ describe('replay', () => {
       v: 1,
       seed: 's',
       level: 'easy',
+      region: 'europe',
       totalMs: 2100, // 100 ms wall plus one 2 s miss
       views: [
         [0, 15, 52, 1.5],
@@ -231,10 +251,11 @@ describe('replay', () => {
 
 describe('storage', () => {
   const KEY = 'terrapin.best.easy';
-  const fakeReplay = (totalMs: number): Replay => ({
+  const fakeReplay = (totalMs: number, region: 'europe' | 'africa' = 'europe'): Replay => ({
     v: 1,
     seed: 's',
     level: 'easy',
+    region,
     totalMs,
     views: [[0, 15, 52, 1.5]],
     commits: [[1, 'DE']],
@@ -265,18 +286,18 @@ describe('storage', () => {
       },
     };
     withStore(bomb, () => {
-      expect(loadBest('easy')).toBeNull();
+      expect(loadBest('europe', 'easy')).toBeNull();
       expect(saveBest(fakeReplay(5000))).toBe(false);
     });
     const junk: Record<string, string> = {};
     const junkStore = { getItem: (k: string): string | null => junk[k] ?? null, setItem: (k: string, v: string): void => void (junk[k] = v) };
     withStore(junkStore, () => {
       junk[KEY] = 'not json at all';
-      expect(loadBest('easy')).toBeNull();
+      expect(loadBest('europe', 'easy')).toBeNull();
       junk[KEY] = JSON.stringify({ v: 2, seed: 's', totalMs: 'fast' });
-      expect(loadBest('easy')).toBeNull();
+      expect(loadBest('europe', 'easy')).toBeNull();
       expect(saveBest(fakeReplay(5000))).toBe(true);
-      expect(loadBest('easy')?.totalMs).toBe(5000);
+      expect(loadBest('europe', 'easy')?.totalMs).toBe(5000);
     });
   });
 
@@ -287,9 +308,31 @@ describe('storage', () => {
       () => {
         expect(saveBest(fakeReplay(60000))).toBe(true);
         expect(saveBest(fakeReplay(70000))).toBe(false); // slower: not saved
-        expect(loadBest('easy')?.totalMs).toBe(60000);
+        expect(loadBest('europe', 'easy')?.totalMs).toBe(60000);
         expect(saveBest(fakeReplay(50000))).toBe(true); // faster: saved
-        expect(loadBest('easy')?.totalMs).toBe(50000);
+        expect(loadBest('europe', 'easy')?.totalMs).toBe(50000);
+      },
+    );
+  });
+
+  it('keeps a best per region and leaves the legacy key as Europe\'s', () => {
+    const store: Record<string, string> = {};
+    withStore(
+      { getItem: (k: string): string | null => store[k] ?? null, setItem: (k: string, v: string): void => void (store[k] = v) },
+      () => {
+        expect(saveBest(fakeReplay(70000, 'africa'))).toBe(true);
+        expect(store['terrapin.best.africa.easy']).toBeTruthy();
+        expect(store[KEY]).toBeUndefined(); // Africa never writes Europe's legacy slot
+        expect(loadBest('europe', 'easy')).toBeNull();
+        expect(loadBest('africa', 'easy')?.totalMs).toBe(70000);
+
+        // existing v1 entries are Europe's, and Europe keeps writing that slot
+        store[KEY] = JSON.stringify({ ...fakeReplay(90000), region: undefined });
+        expect(loadBest('europe', 'easy')?.totalMs).toBe(90000);
+        expect(loadBest('europe', 'easy')?.region).toBe('europe');
+        expect(saveBest(fakeReplay(80000))).toBe(true);
+        expect(JSON.parse(store[KEY]).totalMs).toBe(80000);
+        expect(store['terrapin.best.europe.easy']).toBeUndefined();
       },
     );
   });
@@ -300,9 +343,9 @@ describe('storage', () => {
       { getItem: (k: string): string | null => store[k] ?? null, setItem: (k: string, v: string): void => void (store[k] = v) },
       () => {
         store['terrapin.best.medium'] = JSON.stringify({ ...fakeReplay(60000), level: 'medium' });
-        expect(loadBest('medium')?.totalMs).toBe(60000);
+        expect(loadBest('europe', 'medium')?.totalMs).toBe(60000);
         store['terrapin.best.medium'] = JSON.stringify({ ...fakeReplay(60000), level: 'normal' });
-        expect(loadBest('medium')).toBeNull();
+        expect(loadBest('europe', 'medium')).toBeNull();
       },
     );
   });

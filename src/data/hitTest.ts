@@ -16,6 +16,23 @@ export function activeWorld(data: WorldData, enlarged: boolean): { countries: Co
   return { countries: data.countries.map((c) => variants.get(c.code) ?? c) };
 }
 
+/**
+ * The active world for one region: the same shapes as `activeWorld`, with `playable`
+ * set exactly from the region's code list. Drawing and hit testing are both fed this.
+ */
+export function regionWorld(
+  data: WorldData,
+  codes: ReadonlySet<string>,
+  enlarged: boolean,
+): { countries: Country[] } {
+  const { countries } = activeWorld(data, enlarged);
+  return {
+    countries: countries.map((c) =>
+      c.playable === codes.has(c.code) ? c : { ...c, playable: codes.has(c.code) },
+    ),
+  };
+}
+
 export interface CountryMeta {
   bbox: [number, number, number, number]; // lon min, lat min, lon max, lat max
   area: number;

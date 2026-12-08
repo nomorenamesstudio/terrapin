@@ -11,7 +11,8 @@ import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
 import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
-import type { BorderData, LandSetData, MeshData, PreparedGeometry } from './prepare';
+import { applyPlayable } from './prepare';
+import type { BorderData, LandSetData, MeshData, PlayRange, PreparedGeometry } from './prepare';
 import type { Country, LonLat, View, WorldData } from '../types';
 
 const SPACE = '#02040a';
@@ -48,6 +49,8 @@ export function createGlobe(
   getView(): View;
   setBordersVisible(b: boolean): void;
   setMicrostatesEnlarged(b: boolean): void;
+  setPlayable(codes: ReadonlySet<string>): void;
+  setStartView(v: View): void;
   fillCountry(code: string): void;
   reset(): void;
   render(): void;
@@ -211,6 +214,8 @@ export function createGlobe(
   type LandSet = {
     land: THREE.Mesh;
     micro: THREE.Mesh;
+    landRanges: PlayRange[];
+    microRanges: PlayRange[];
     borders: BorderObjects;
     microBorders: BorderObjects;
   };
@@ -251,6 +256,8 @@ export function createGlobe(
     return {
       land,
       micro: landMicro,
+      landRanges: set.landRanges,
+      microRanges: set.microRanges,
       borders: borderObjects(set.borders, BORDER_LIFT, 3),
       microBorders: borderObjects(set.microBorders, MICRO_BORDER_LIFT, 4),
     };
@@ -305,6 +312,7 @@ export function createGlobe(
   };
   const resetCallbacks: (() => void)[] = [];
 
+  let startView: View = { ...START_VIEW };
   let view: View = { ...START_VIEW };
   let dirty = true;
   let lastW = 0;
@@ -337,6 +345,29 @@ export function createGlobe(
       for (const mesh of fills.values()) mesh.visible = false; // fills belong to one set
       applySet();
     },
+    setPlayable(codes: ReadonlySet<string>): void {
+      for (const set of [baseSet, variantSet]) {
+        if (!set) continue;
+        for (const [mesh, ranges] of [
+          [set.land, set.landRanges],
+          [set.micro, set.microRanges],
+        ] as [THREE.Mesh, PlayRange[]][]) {
+          const attr = mesh.geometry.getAttribute('play') as THREE.BufferAttribute;
+          applyPlayable(attr.array as Float32Array, ranges, codes);
+          attr.needsUpdate = true;
+        }
+      }
+      dirty = true;
+    },
+    setStartView(v: View): void {
+      startView = { ...v };
+      view = { ...v };
+      const band = bandFor(view.zoom);
+      if (band !== borderBand) {
+        borderBand = band;
+        applyVisibility();
+      } else dirty = true;
+    },
     fillCountry(code: string): void {
       const country = activeCountry(code);
       if (!country) return;
@@ -361,9 +392,9 @@ export function createGlobe(
     },
     reset(): void {
       for (const mesh of fills.values()) mesh.visible = false;
-      borderBand = bandFor(START_VIEW.zoom);
+      borderBand = bandFor(startView.zoom);
       applyVisibility();
-      view = { ...START_VIEW };
+      view = { ...startView };
       dirty = true;
       for (const cb of resetCallbacks) cb();
     },

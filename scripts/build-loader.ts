@@ -15,7 +15,7 @@ const PLAYABLE =
 
 // ---- globe: the low-poly path from the owner's reference, tilted like the axis ----
 const world: WorldData = JSON.parse(
-  await readFile(`${ROOT}public/data/europe.json`, 'utf8'),
+  await readFile(`${ROOT}public/data/world.json`, 'utf8'),
 );
 
 const land: [number, number][][][] = [];

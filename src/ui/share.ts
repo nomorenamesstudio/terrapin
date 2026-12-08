@@ -3,15 +3,14 @@
 // flags are painted from the same toothpick rasters the DOM pins use.
 import { formatTime } from '../game/run';
 import { PIN } from '../globe/pins';
+import { REGION_CARD, REGION_LABEL } from '../regions';
+import type { Region } from '../regions';
 import type { Level, LonLat, View } from '../types';
 
 export const CARD = {
   width: 1080,
   height: 1350,
   globeHeight: 1000,
-  // Europe fills the frame: at this zoom the whole continent, Iceland to Cyprus, is
-  // on the near side and every flag in a normal run is visible.
-  view: { lon: 15, lat: 52, zoom: 0.85 } as View,
 };
 export const INSET = {
   max: 4,
@@ -85,6 +84,7 @@ export async function buildCard(opts: {
   name(code: string): string;
   totalMs: number;
   level: Level;
+  region: Region;
   misses: number;
   seed: string;
 }): Promise<Blob> {
@@ -99,7 +99,7 @@ export async function buildCard(opts: {
   const { canvas: globeCanvas, project } = opts.globe.renderCard(
     CARD.width,
     CARD.globeHeight,
-    CARD.view,
+    REGION_CARD[opts.region],
   );
   const card = document.createElement('canvas');
   card.width = CARD.width;
@@ -141,7 +141,7 @@ export async function buildCard(opts: {
   x.font = '800 140px Fraunces';
   x.fillText(formatTime(opts.totalMs), 60, 1205);
 
-  const level = LABEL[opts.level];
+  const level = `${REGION_LABEL[opts.region]} \u00b7 ${LABEL[opts.level]}`;
   x.font = '800 36px Figtree';
   x.fillStyle = YELLOW;
   x.fillText(level, 64, 1265);

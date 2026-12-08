@@ -2,9 +2,10 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { activeWorld, countryAt } from '../src/data/hitTest';
+import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
 import { formatTime } from '../src/game/run';
+import { REGION_CODES, REGION_SET } from '../src/regions';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-daily';
@@ -14,21 +15,22 @@ test.beforeEach(async ({ page }) => {
     (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
   });
 });
-const PLAYABLE =
-  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
-    ' ',
-  );
-
-const world: WorldData = JSON.parse(readFileSync('public/data/europe.json', 'utf8'));
-const easy = activeWorld(world, true);
-const order = shuffle([...PLAYABLE].sort(), SEED);
+const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
+const easy = regionWorld(world, REGION_SET.europe, true);
+const order = shuffle([...REGION_CODES.europe].sort(), SEED);
 
 // A point that the hit test resolves to this code: grid-scan each polygon's bbox.
-const interiorCache = new Map<string, { lon: number; lat: number }>();
-function interior(code: string): { lon: number; lat: number } {
-  const cached = interiorCache.get(code);
+type Active = ReturnType<typeof regionWorld>;
+const interiorCache = new WeakMap<Active, Map<string, { lon: number; lat: number }>>();
+function interiorIn(active: Active, code: string): { lon: number; lat: number } {
+  let cache = interiorCache.get(active);
+  if (!cache) {
+    cache = new Map();
+    interiorCache.set(active, cache);
+  }
+  const cached = cache.get(code);
   if (cached) return cached;
-  const country = easy.countries.find((c) => c.code === code);
+  const country = active.countries.find((c) => c.code === code);
   if (!country) throw new Error(`no ${code} in the data`);
   for (const poly of country.polygons) {
     const ring = poly[0];
@@ -45,15 +47,16 @@ function interior(code: string): { lon: number; lat: number } {
     for (let i = 0; i <= 24; i++)
       for (let j = 0; j <= 24; j++) {
         const p: LonLat = [minX + ((maxX - minX) * i) / 24, minY + ((maxY - minY) * j) / 24];
-        if (countryAt(easy, p)?.code === code) {
+        if (countryAt(active, p)?.code === code) {
           const point = { lon: p[0], lat: p[1] };
-          interiorCache.set(code, point);
+          cache.set(code, point);
           return point;
         }
       }
   }
   throw new Error(`no interior point found for ${code}`);
 }
+const interior = (code: string) => interiorIn(easy, code);
 
 async function aim(page: Page, lon: number, lat: number): Promise<void> {
   await page.evaluate(
@@ -153,7 +156,7 @@ test('touch buttons: clicking never commits; Space on a focused button restarts 
   await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
 
   // Space on a focused button activates the button and does not also commit
-  const restartedOrder = shuffle([...PLAYABLE].sort(), s.seed);
+  const restartedOrder = shuffle([...REGION_CODES.europe].sort(), s.seed);
   await commitOne(page, restartedOrder[0]);
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().index)).toBe(1);
   await page.focus('#btn-restart');
@@ -396,19 +399,149 @@ test('a 3-2-1 count-in hides the flag, holds the clock and ignores commits', asy
 });
 
 test('a loader covers the wait, then leaves; a failed load says so', async ({ page }) => {
-  let release = (): void => {};
-  const held = new Promise<void>((r) => (release = r));
-  await page.route('**/data/europe.json', async (route) => {
-    await held;
+  // Dedicated-worker fetches are not exposed to page.route in this Playwright build,
+  // so fail the worker script itself to exercise the same load-failure path.
+  let failWorker = false;
+  await page.context().route('**/world.worker-*.js', async (route) => {
+    if (failWorker) {
+      await route.fulfill({ status: 500, body: 'no' });
+      return;
+    }
     await route.continue();
   });
   await page.goto('/', { waitUntil: 'commit' });
   await expect(page.locator('#loader')).toContainText('Loading');
-  release();
   await expect(page.locator('#loader')).toHaveCount(0);
 
-  await page.unroute('**/data/europe.json');
-  await page.route('**/data/europe.json', (route) => route.fulfill({ status: 500, body: 'no' }));
+  failWorker = true;
   await page.reload();
   await expect(page.locator('#loader')).toContainText('Could not load');
+});
+
+test('the region chooser fits a 390x844 phone, switches without a reload and is remembered', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await expect(page.locator('#loader')).toHaveCount(0);
+  await expect(page.locator('#start-screen')).toBeVisible();
+
+  const fit = await page.evaluate(() => {
+    const sheet = document.querySelector('#start-screen .sheet')!.getBoundingClientRect();
+    const start = document.querySelector('#btn-start')!.getBoundingClientRect();
+    return {
+      documentScrolls: document.documentElement.scrollHeight > window.innerHeight,
+      bodyScrolls: document.body.scrollHeight > window.innerHeight,
+      sheetFits: sheet.top >= 0 && sheet.bottom <= window.innerHeight,
+      startFits: start.bottom <= window.innerHeight,
+    };
+  });
+  expect(fit).toEqual({
+    documentScrolls: false,
+    bodyScrolls: false,
+    sheetFits: true,
+    startFits: true,
+  });
+
+  const regions = page.locator('#start-regions button');
+  await expect(regions).toHaveCount(5);
+  for (const button of await regions.all()) {
+    const box = await button.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.locator('#start-regions button[aria-pressed="true"]')).toHaveText('Europe');
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+
+  await page.evaluate(() => ((window as unknown as Record<string, unknown>).__noReload = 1));
+  const europeView = await page.evaluate(() => window.__terrapin.view());
+  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
+  const africaView = await page.evaluate(() => window.__terrapin.view());
+  expect(africaView.lon).not.toBe(europeView.lon);
+  expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__noReload)).toBe(1);
+  expect(page.url()).toContain('region=africa');
+  expect(await page.evaluate(() => window.__terrapin.state().total)).toBe(54);
+  expect((await page.evaluate(() => window.__terrapin.stats())).triangles).toBeGreaterThan(0);
+
+  // remembered on the next visit, with no region in the URL
+  await page.goto(`/?level=easy`);
+  await expect(page.locator('#loader')).toHaveCount(0);
+  await expect(page.locator('#start-regions button[aria-pressed="true"]')).toHaveText('Africa');
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
+
+  await page.getByRole('button', { name: 'Start' }).click();
+  const started = await page.evaluate(() => window.__terrapin.state());
+  expect(started.region).toBe('africa');
+  expect(started.total).toBe(54);
+});
+
+test('an unknown region falls back to Europe; World starts a 197-flag run', async ({ page }) => {
+  await page.goto('/?region=mars&level=easy');
+  await expect(page.locator('#loader')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__terrapin.state().region)).toBe('europe');
+  await expect(page.locator('#start-foot')).toContainText('Europe, 46 flags');
+
+  await page.getByRole('button', { name: 'World', exact: true }).click();
+  await expect(page.locator('#start-foot')).toContainText('World, 197 flags');
+  await page.getByRole('button', { name: 'Start' }).click();
+  const state = await page.evaluate(() => window.__terrapin.state());
+  expect(state.region).toBe('world');
+  expect(state.total).toBe(197);
+  expect(page.url()).toContain('region=world');
+});
+
+test('best times are per region, and the v1 Europe best still shows', async ({ page }) => {
+  await page.goto('/?level=easy');
+  await expect(page.locator('#loader')).toHaveCount(0);
+  await page.evaluate(() => {
+    const replay = (level: string, region: string, totalMs: number) =>
+      JSON.stringify({ v: 1, seed: 's', level, region, totalMs, views: [[0, 15, 52, 1.5]], commits: [] });
+    localStorage.setItem(
+      'terrapin.best.easy',
+      JSON.stringify({ v: 1, seed: 's', level: 'easy', totalMs: 61000, views: [[0, 15, 52, 1.5]], commits: [] }),
+    );
+    localStorage.setItem('terrapin.best.world.easy', replay('easy', 'world', 120000));
+  });
+  await page.reload();
+  await expect(page.locator('#loader')).toHaveCount(0);
+  await expect(page.locator('#start-foot')).toContainText(formatTime(61000)); // legacy Europe key
+
+  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await expect(page.locator('#start-foot')).not.toContainText(formatTime(61000));
+  await page.getByRole('button', { name: 'World', exact: true }).click();
+  await expect(page.locator('#start-foot')).toContainText(formatTime(120000));
+  await page.getByRole('button', { name: 'Europe', exact: true }).click();
+  await expect(page.locator('#start-foot')).toContainText(formatTime(61000));
+});
+
+
+test('a World run reaches the end screen with 20 splits, and Share scrolls into reach', async ({
+  page,
+}) => {
+  const seed = 'e2e-world';
+  const active = regionWorld(world, REGION_SET.world, true);
+  const worldOrder = shuffle([...REGION_CODES.world].sort(), seed);
+  const points = worldOrder.map((code) => interiorIn(active, code));
+  await page.goto(`/?seed=${seed}&level=easy&region=world`);
+  await expect(page.locator('#loader')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.evaluate((pts) => {
+    const app = document.querySelector('#app')!;
+    for (const p of pts) {
+      window.__terrapin.setView({ lon: p.lon, lat: p.lat, zoom: 1.5 });
+      app.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    }
+  }, points);
+  await expect(page.locator('#end-screen')).toBeVisible();
+  await expect(page.locator('#end-splits .row')).toHaveCount(20);
+  await expect(page.locator('#end-splits .row').last()).toContainText('197 flags');
+  await page.locator('#btn-end-share').scrollIntoViewIfNeeded();
+  await expect(page.locator('#btn-end-share')).toBeInViewport();
+
+  // the same region order plays back and ends with all 197 flags planted
+  await page.getByRole('button', { name: 'Watch replay' }).click();
+  await expect(page.locator('#end-screen')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#pins .pin')).toHaveCount(197);
 });

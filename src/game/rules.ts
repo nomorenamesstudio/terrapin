@@ -1,4 +1,6 @@
 import type { Level, Rules } from '../types';
+import type { Region } from '../regions';
+import { parseRegion } from '../regions';
 
 export const RULES: Record<Level, Rules> = {
   easy: { level: 'easy', penaltyMs: 2000, showPieceName: true, showBorders: true, enlargeMicrostates: true },
@@ -6,11 +8,23 @@ export const RULES: Record<Level, Rules> = {
   hard: { level: 'hard', penaltyMs: 2000, showPieceName: false, showBorders: false, enlargeMicrostates: false },
 };
 
-/** `?seed=<string>&level=<easy|medium|hard>`; unknown levels fall back to easy. */
-export function parseParams(search: string): { seed: string | null; level: Level } {
+/**
+ * `?seed=<string>&level=<easy|medium|hard>&region=<europe|africa|americas|asia|world>`;
+ * unknown levels fall back to easy, an unknown region to Europe, and an absent region
+ * is null so the caller can use the remembered choice.
+ */
+export function parseParams(search: string): {
+  seed: string | null;
+  level: Level;
+  region: Region | null;
+} {
   const params = new URLSearchParams(search);
   const levelParam = params.get('level');
   const level: Level = levelParam === 'medium' || levelParam === 'hard' ? levelParam : 'easy';
   const seed = params.get('seed') ?? '';
-  return { seed: seed.length > 0 ? seed.slice(0, 64) : null, level };
+  return {
+    seed: seed.length > 0 ? seed.slice(0, 64) : null,
+    level,
+    region: parseRegion(params.get('region')),
+  };
 }

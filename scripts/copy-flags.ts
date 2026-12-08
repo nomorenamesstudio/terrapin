@@ -1,13 +1,10 @@
-// Copies the real flag-icons art for the 46 playable codes into public/flags/.
+// Copies the real flag-icons art for every world country into public/flags/.
 // CH and VA are square and use the 1x1 variants; everything else is 4x3.
 // The files are committed, so the app works offline with no flag-icons at runtime.
 import { copyFileSync, mkdirSync } from 'node:fs';
+import { REGION_CODES } from '../src/regions.ts';
 
-const PLAYABLE = new Set(
-  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
-    ' ',
-  ),
-);
+const PLAYABLE = new Set(REGION_CODES.world);
 const SRC = 'node_modules/flag-icons/flags';
 const DEST = 'public/flags';
 

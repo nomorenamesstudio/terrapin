@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { activeWorld } from '../src/data/hitTest';
+import { regionWorld } from '../src/data/hitTest';
+import { REGION_SET } from '../src/regions';
 import { chunkBorders } from '../src/globe/borders';
 import { landGroups } from '../src/globe/land';
 import { lonLatToVec, simplifyRing } from '../src/globe/mesh';
 import type { Ring, WorldData } from '../src/types';
 
 const world: WorldData = JSON.parse(
-  readFileSync(new URL('../public/data/europe.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../public/data/world.json', import.meta.url), 'utf8'),
 );
 
 const PLAYABLE =
@@ -19,20 +20,28 @@ describe('landGroups', () => {
   // The grey overlay and the coloured land must be a partition of the active world,
   // in both microstate modes, or a country is either double-drawn or invisible.
   for (const enlarged of [true, false]) {
-    it(`splits playable from grey with microstates ${enlarged ? 'enlarged' : 'true size'}`, () => {
-      const active = activeWorld(world, enlarged);
+    it(`splits Europe's playable from grey with microstates ${enlarged ? 'enlarged' : 'true size'}`, () => {
+      const active = regionWorld(world, REGION_SET.europe, enlarged);
       const { playable, grey } = landGroups(active.countries);
       expect(playable.map((c) => c.code).sort()).toEqual([...PLAYABLE].sort());
       const greyCodes = new Set(grey.map((c) => c.code));
       for (const c of active.countries) expect(greyCodes.has(c.code)).toBe(!c.playable);
-      expect(greyCodes.has('TR')).toBe(true); // in Europe but not in play
+      expect(greyCodes.has('TR')).toBe(true); // in Europe's neighbourhood but not playable
       expect(greyCodes.has('GL')).toBe(true); // far-away grey land
       expect(greyCodes.has('FR')).toBe(false); // playable stays coloured ...
+      expect(greyCodes.has('MA')).toBe(true); // Africa is grey in a Europe run
     });
   }
 
+  it('colours all 197 world countries in a World run', () => {
+    const { playable, grey } = landGroups(regionWorld(world, REGION_SET.world, true).countries);
+    expect(playable).toHaveLength(197);
+    expect(grey.some((c) => c.code === 'TR')).toBe(false);
+    expect(grey.some((c) => c.code === 'GL')).toBe(true); // still not a country with a flag
+  });
+
   it('keeps a playable country whole, overseas parts included', () => {
-    const { playable } = landGroups(activeWorld(world, true).countries);
+    const { playable } = landGroups(regionWorld(world, REGION_SET.europe, true).countries);
     const fr = playable.find((c) => c.code === 'FR')!;
     // French Guiana is part of France, not a separate grey feature.
     expect(

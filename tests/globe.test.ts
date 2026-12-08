@@ -6,7 +6,7 @@ import { buildCountryMesh, lonLatToVec, vecToLonLat } from '../src/globe/mesh';
 import type { View, WorldData } from '../src/types';
 
 const world: WorldData = JSON.parse(
-  readFileSync(new URL('../public/data/europe.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../public/data/world.json', import.meta.url), 'utf8'),
 );
 
 type Mesh = ReturnType<typeof buildCountryMesh>;

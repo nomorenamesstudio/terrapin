@@ -16,9 +16,14 @@ export type MeshData = {
   indices: Uint32Array;
 };
 export type BorderData = { bands: Float32Array[]; detail: Float32Array[] };
+export type PlayRange = { code: string; start: number; count: number };
 export type LandSetData = {
   land: MeshData;
   micro: MeshData;
+  // Where each country sits in the merged land/micro vertex arrays, so a region can be
+  // switched by rewriting the `play` attribute instead of rebuilding the meshes.
+  landRanges: PlayRange[];
+  microRanges: PlayRange[];
   borders: BorderData;
   microBorders: BorderData;
 };
@@ -73,13 +78,17 @@ export function compactWorld(data: WorldData): CompactWorld {
   };
 }
 
-function mergeMeshes(list: { country: Country; mesh: CountryMesh }[]): MeshData {
+function mergeMeshes(list: { country: Country; mesh: CountryMesh }[]): {
+  mesh: MeshData;
+  ranges: PlayRange[];
+} {
   const totalVerts = list.reduce((n, { mesh }) => n + mesh.positions.length / 3, 0);
   const totalIndices = list.reduce((n, { mesh }) => n + mesh.indices.length, 0);
   const positions = new Float32Array(totalVerts * 3);
   const uvs = new Float32Array(totalVerts * 2);
   const play = new Float32Array(totalVerts);
   const indices = new Uint32Array(totalIndices);
+  const ranges: PlayRange[] = [];
   let vAt = 0;
   let iAt = 0;
   for (const { country, mesh } of list) {
@@ -87,11 +96,23 @@ function mergeMeshes(list: { country: Country; mesh: CountryMesh }[]): MeshData 
     positions.set(mesh.positions, vAt * 3);
     uvs.set(mesh.uvs, vAt * 2);
     play.fill(country.playable ? 1 : 0, vAt, vAt + verts);
+    ranges.push({ code: country.code, start: vAt, count: verts });
     for (let i = 0; i < mesh.indices.length; i++) indices[iAt + i] = mesh.indices[i] + vAt;
     vAt += verts;
     iAt += mesh.indices.length;
   }
-  return { positions, uvs, play, indices };
+  return { mesh: { positions, uvs, play, indices }, ranges };
+}
+
+/** Rewrites one merged mesh's per-vertex colour flags for a region, in place. */
+export function applyPlayable(
+  play: Float32Array,
+  ranges: readonly PlayRange[],
+  codes: ReadonlySet<string>,
+): void {
+  play.fill(0);
+  for (const range of ranges)
+    if (codes.has(range.code)) play.fill(1, range.start, range.start + range.count);
 }
 
 function mergeDetail(list: { mesh: CountryMesh }[]): Float32Array {
@@ -123,9 +144,13 @@ function makeSet(
     const entry = { country: c, mesh: meshFor(c) };
     (MICROSTATES.has(c.code) ? micro : plain).push(entry);
   }
+  const land = mergeMeshes(plain);
+  const microMerged = mergeMeshes(micro);
   return {
-    land: mergeMeshes(plain),
-    micro: mergeMeshes(micro),
+    land: land.mesh,
+    micro: microMerged.mesh,
+    landRanges: land.ranges,
+    microRanges: microMerged.ranges,
     borders: borderSet(plain),
     microBorders: borderSet(micro),
   };

@@ -1,4 +1,4 @@
-import { activeWorld, countryAt } from './data/hitTest';
+import { countryAt, regionWorld } from './data/hitTest';
 import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
@@ -7,8 +7,10 @@ import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
-import { loadBest, saveBest } from './game/storage';
+import { loadBest, loadRegion, saveBest, saveRegion } from './game/storage';
 import type { Country, Level, View } from './types';
+import { REGION_CODES, REGION_LABEL, REGION_SET, REGION_START } from './regions';
+import type { Region } from './regions';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { buildCard } from './ui/share';
@@ -26,41 +28,46 @@ async function main(): Promise<void> {
   const app = document.querySelector<HTMLElement>('#app')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#globe')!;
   const { data, geometry } = await loadWorld(
-    new URL('data/europe.json', document.baseURI).href,
+    new URL('data/world.json', document.baseURI).href,
   );
 
   const params = parseParams(location.search);
   let level = params.level;
+  let region: Region = params.region ?? loadRegion() ?? 'europe';
   let rules = RULES[level];
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
 
   const globe = createGlobe(canvas, data, geometry);
-  // One source of truth for shapes: the same rules flag feeds drawing and judging.
-  let active: { countries: Country[] } = activeWorld(data, rules.enlargeMicrostates);
+  // One source of truth for shapes: the same region set feeds drawing and judging.
+  let codes = [...REGION_CODES[region]];
+  let TOTAL = codes.length;
+  let active: { countries: Country[] } = regionWorld(data, REGION_SET[region], rules.enlargeMicrostates);
+  const applyPlay = (): void => {
+    active = regionWorld(data, REGION_SET[region], rules.enlargeMicrostates);
+    globe.setPlayable(REGION_SET[region]);
+  };
   const applyLevel = (): void => {
     globe.setMicrostatesEnlarged(rules.enlargeMicrostates);
     globe.setBordersVisible(rules.showBorders);
-    active = activeWorld(data, rules.enlargeMicrostates);
+    applyPlay();
   };
   applyLevel();
+  globe.setStartView(REGION_START[region]);
 
-  const codes = active.countries.filter((c) => c.playable).map((c) => c.code);
-  const names = new Map<string, string>(
-    activeWorld(data, true).countries.map((c) => [c.code, c.name]),
-  );
-  const TOTAL = codes.length;
+  const names = new Map<string, string>(data.countries.map((c) => [c.code, c.name]));
 
   const pins = createPins(globe);
   const hud = createHud({ onRestart: () => restart(), onStop: () => stopPlayback() });
   const startScreen = createStartScreen({
     level,
-    bestTexts: {
-      easy: bestText('easy'),
-      medium: bestText('medium'),
-      hard: bestText('hard'),
+    region,
+    bestText: (r, l) => {
+      const best = loadBest(r, l);
+      return best ? formatTime(best.totalMs) : null;
     },
     onChooseLevel: chooseLevel,
+    onChooseRegion: chooseRegion,
     onStart: start,
   });
 
@@ -69,6 +76,7 @@ async function main(): Promise<void> {
   let lastOrder: string[] = [];
   let lastStats: {
     level: Level;
+    total: number;
     totalMs: number;
     misses: number;
     splits: number[];
@@ -86,6 +94,7 @@ async function main(): Promise<void> {
       url.search = '';
       url.searchParams.set('seed', seed);
       url.searchParams.set('level', level);
+      url.searchParams.set('region', region);
       return url.toString();
     },
     shareFile: () => shareFile,
@@ -94,14 +103,9 @@ async function main(): Promise<void> {
       if (!lastStats) return 'Terrapin';
       const label =
         lastStats.level === 'medium' ? 'Medium' : lastStats.level === 'hard' ? 'Hard' : 'Easy';
-      return `Terrapin ${formatTime(lastStats.totalMs)} on ${label}`;
+      return `Terrapin ${formatTime(lastStats.totalMs)} on ${REGION_LABEL[region]}, ${label}`;
     },
   });
-
-  function bestText(forLevel: Level): string | null {
-    const best = loadBest(forLevel);
-    return best ? formatTime(best.totalMs) : null;
-  }
 
   let run: RunState | null = null;
   let recorder = createRecorder();
@@ -199,13 +203,27 @@ async function main(): Promise<void> {
     rules = RULES[level];
     applyLevel();
     writeUrl();
-    startScreen.setBestText(level, bestText(level));
+  }
+
+  function chooseRegion(next: Region): void {
+    saveRegion(next); // the menu choice is remembered even when it is already selected
+    if (next === region) {
+      writeUrl();
+      return;
+    }
+    region = next;
+    codes = [...REGION_CODES[region]];
+    TOTAL = codes.length;
+    applyLevel();
+    globe.setStartView(REGION_START[region]);
+    writeUrl();
+    requestRender();
   }
 
   // A shared link's seed stays in the address bar only until its run starts; after that
   // a reload must shuffle anew. Seeds otherwise appear only in share links.
   function writeUrl(): void {
-    const query = new URLSearchParams({ level });
+    const query = new URLSearchParams({ level, region });
     if (started === 0 && params.seed !== null) query.set('seed', params.seed);
     history.replaceState(null, '', `?${query}`);
   }
@@ -214,11 +232,12 @@ async function main(): Promise<void> {
     clearInterval(timer);
     tick();
     hud.setCount(TOTAL, TOTAL);
-    const replay = recorder.finish(seed, level, run!.finishedMs!);
+    const replay = recorder.finish(seed, level, region, run!.finishedMs!);
     lastReplay = replay;
     lastOrder = [...run!.order];
     lastStats = {
       level,
+      total: TOTAL,
       totalMs: run!.finishedMs!,
       misses: run!.misses,
       splits: run!.splits,
@@ -246,6 +265,7 @@ async function main(): Promise<void> {
       name: (code) => names.get(code) ?? code,
       totalMs: stats.totalMs,
       level: stats.level,
+      region,
       misses: stats.misses,
       seed: replay.seed,
     })
@@ -406,6 +426,8 @@ async function main(): Promise<void> {
       state: (): Record<string, unknown> => ({
         seed,
         level,
+        region,
+        total: TOTAL,
         index: run ? run.index : -1,
         misses: run ? run.misses : 0,
         penaltyMs: run ? run.penaltyMs : 0,

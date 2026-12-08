@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { geoArea, geoContains, geoDistance } from 'd3-geo';
 import { describe, expect, it } from 'vitest';
-import { activeWorld, countryAt } from '../src/data/hitTest';
+import { activeWorld, countryAt, regionWorld } from '../src/data/hitTest';
 import { buildCountryMesh } from '../src/globe/mesh';
+import { REGION_CODES, REGION_SET } from '../src/regions';
 import type { Country, WorldData } from '../src/types';
 
 // The game data is the built file, not source code: this fails until `npm run data` has run.
-const world: WorldData = JSON.parse(
-  readFileSync(new URL('../public/data/europe.json', import.meta.url), 'utf8'),
-);
+const json = readFileSync(new URL('../public/data/world.json', import.meta.url));
+const world: WorldData = JSON.parse(json.toString('utf8'));
 
 const at = (lon: number, lat: number) => countryAt(world, [lon, lat]);
 
@@ -19,10 +20,54 @@ const PLAYABLE =
   );
 
 describe('built world data', () => {
-  it('has exactly 46 playable countries with exactly the spec codes and names', () => {
+  it('contains all 197 world codes, and the built playable set is World', () => {
     const playable = world.countries.filter((c) => c.playable);
-    expect(playable.map((c) => c.code).sort()).toEqual([...PLAYABLE].sort());
+    expect(playable.map((c) => c.code).sort()).toEqual([...REGION_CODES.world].sort());
+    expect(playable).toHaveLength(197);
     for (const c of playable) expect(c.name.length).toBeGreaterThan(0);
+  });
+
+  it('has the 46 European codes in the built world', () => {
+    const europe = regionWorld(world, REGION_SET.europe, true);
+    expect(
+      europe.countries
+        .filter((c) => c.playable)
+        .map((c) => c.code)
+        .sort(),
+    ).toEqual([...PLAYABLE].sort());
+  });
+
+  it('keeps the real mainland under its ISO code, not a tiny same-ISO dependency', () => {
+    // Brazilian Island, Clipperton and Australia's Indian Ocean territories share their
+    // parent's ISO; the largest feature must still own the code.
+    for (const [code, lon, lat] of [
+      ['BR', -50, -10],
+      ['FR', 2.35, 48.85],
+      ['AU', 134, -25],
+      ['US', -100, 40],
+      ['CA', -100, 60],
+      ['RU', 37.62, 55.75],
+      ['IN', 78, 22],
+      ['CN', 105, 35],
+      ['ID', 106.8, -6.2],
+      ['GL', -42, 72],
+    ] as [string, number, number][])
+      expect(at(lon, lat)?.code, code).toBe(code);
+  });
+
+  it('ships every region member with geometry', () => {
+    const codes = new Set(world.countries.map((c) => c.code));
+    for (const region of ['europe', 'africa', 'americas', 'asia', 'world'] as const)
+      for (const code of REGION_CODES[region]) {
+        expect(codes.has(code), `${region} ${code}`).toBe(true);
+        expect(world.countries.find((c) => c.code === code)!.polygons.length).toBeGreaterThan(0);
+      }
+  });
+
+  it('keeps the download small enough for a phone', () => {
+    const gz = gzipSync(json, { level: 9 }).length;
+    console.log(`world.json: ${(json.length / 1e6).toFixed(2)} MB raw, ${(gz / 1e6).toFixed(2)} MB gzipped`);
+    expect(gz).toBeLessThan(2_400_000);
   });
 
   it('has unique codes and no Antarctica', () => {
@@ -73,7 +118,6 @@ describe('countryAt', () => {
   it('finds the right country at known points', () => {
     expect(at(34.1, 44.95)?.code).toBe('UA'); // Crimea (UN position)
     expect(at(33.52, 44.6)?.code).toBe('UA');
-    expect(at(33.37, 35.2)?.code).toBe('CY'); // Nicosia, north side of the Green Line
     expect(at(21.17, 42.66)?.code).toBe('XK');
     expect(at(12.4534, 41.9029)?.code).toBe('VA'); // microstate beats Italy
     expect(at(12.5, 42.6)?.code).toBe('IT'); // central Italy (Rome is inside the enlarged Vatican now)
@@ -87,10 +131,63 @@ describe('countryAt', () => {
     expect(at(-30, 45)).toBeNull();
   });
 
-  it('finds Turkey as non-playable land', () => {
-    const tr = at(32.85, 39.93) as Country;
+  it('judges Northern Cyprus as Cyprus and Somaliland as Somalia', () => {
+    expect(at(33.37, 35.2)?.code).toBe('CY'); // Nicosia, north side of the Green Line
+    expect(at(33.3, 35.3)?.code).toBe('CY'); // Kyrenia, inland
+    expect(at(44.06, 9.56)?.code).toBe('SO'); // Hargeisa, Somaliland
+  });
+
+  it('judges Taiwan and Palestine as their own countries', () => {
+    expect(at(121.56, 25.03)?.code).toBe('TW'); // Taipei
+    expect(at(34.45, 31.5)?.code).toBe('PS'); // Gaza City
+    expect(at(35.2, 31.9)?.code).toBe('PS'); // Ramallah
+  });
+
+  it('keeps Western Sahara separate from Morocco (UN position)', () => {
+    const ws = at(-13.2, 24.5);
+    expect(ws?.code).toBe('EH');
+    expect(ws?.code).not.toBe('MA');
+    expect(at(-11.0, 28.5)?.code).toBe('MA'); // inside Morocco, east of the berm
+  });
+
+  it('documents Natural Earth defaults for the disputed points the owner asked to review', () => {
+    // Reported to the owner: Jerusalem and the Golan are drawn and judged as Israel in
+    // the default Natural Earth data; Kashmir is split between India and Pakistan.
+    expect(at(35.23, 31.78)?.code).toBe('IL'); // Jerusalem
+    expect(at(35.8, 32.9)?.code).toBe('IL'); // Golan
+    expect(at(74.8, 34.08)?.code).toBe('IN'); // Srinagar, Kashmir
+    expect(at(73.47, 34.37)?.code).toBe('PK'); // Muzaffarabad, Kashmir
+  });
+
+  it('finds the small states the lead listed, antimeridian included', () => {
+    const points: [string, number, number][] = [
+      ['SG', 103.82, 1.35],
+      ['BH', 50.58, 26.22],
+      ['MV', 73.51, 4.18],
+      ['NR', 166.93, -0.53],
+      ['TV', 179.1932, -8.5401],
+      ['KI', 173.0153, 1.3372], // Tarawa
+      ['KI', -157.4, 1.87], // Kiritimati, across the antimeridian
+      ['FJ', 178.44, -18.14],
+      ['MH', 171.0392, 7.1532], // Majuro atoll islet
+      ['SM', 12.4473, 43.9361],
+      ['VA', 12.4534, 41.9029],
+      ['GD', -61.74, 12.09], // St George's
+      ['KN', -62.72, 17.3],
+      ['ST', 6.73, 0.33],
+      ['KM', 43.25, -11.7],
+      ['SC', 55.45, -4.62],
+    ];
+    for (const [code, lon, lat] of points)
+      expect(countryAt(world, [lon, lat])?.code, code).toBe(code);
+  });
+
+  it('finds Turkey as non-playable land in a Europe run, playable in a World run', () => {
+    const europe = regionWorld(world, REGION_SET.europe, true);
+    const tr = countryAt(europe, [32.85, 39.93]) as Country;
     expect(tr.code).toBe('TR');
     expect(tr.playable).toBe(false);
+    expect(countryAt(world, [32.85, 39.93])?.playable).toBe(true);
   });
 });
 

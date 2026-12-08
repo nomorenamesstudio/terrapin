@@ -53,6 +53,11 @@ export function elapsedMs(state: RunState, now: number): number {
   return now - state.startedAt + state.penaltyMs;
 }
 
+/** The flag count a split reports: every 10th correct flag, and the region's last. */
+export function splitFlagCount(splitIndex: number, total: number): number {
+  return Math.min((splitIndex + 1) * 10, total);
+}
+
 /** m:ss.t — tenths truncated, so the timer never shows a time it hasn't reached. */
 export function formatTime(ms: number): string {
   const t = Math.max(0, ms);

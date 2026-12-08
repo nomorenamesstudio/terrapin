@@ -316,6 +316,34 @@ button:focus-visible {
   gap: 8px;
 }
 
+/* Five regions in two wrapped rows, still 44 px touch targets on a 390 px phone. */
+#start-regions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 326px;
+  margin: 0 auto 24px;
+}
+
+#start-regions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid transparent;
+  border-radius: 22px;
+  color: var(--c-cream);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  opacity: 0.6;
+}
+
+#start-regions button[aria-pressed='true'] {
+  border-color: var(--c-yellow);
+  color: var(--c-yellow);
+  opacity: 1;
+}
+
 #start-levels button {
   width: 92px;
   padding: 12px 0;
@@ -417,6 +445,18 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* A World run has 20 splits: let the sheet scroll instead of hiding Share off-screen.
+   `safe center` keeps the familiar centred look when everything fits. */
+#end-screen .sheet {
+  height: 100%;
+  overflow-y: auto;
+  justify-content: safe center;
+  touch-action: pan-y;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  -webkit-overflow-scrolling: touch;
 }
 
 #end-splits .row {
