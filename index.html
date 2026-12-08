@@ -5,8 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Terrapin</title>
+    <style>
+      html, body { margin: 0; background: #02040a; }
+      #loader { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 20px; background: #02040a;
+        color: #f6ead0; font: 600 16px system-ui, sans-serif; text-align: center; padding: 24px; }
+      #loader i { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #f6ead033;
+        border-top-color: #ffb020; animation: loader-turn 0.9s linear infinite; }
+      #loader.failed i { display: none; }
+      @keyframes loader-turn { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #loader i { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="loader" role="status"><i aria-hidden="true"></i><span>Loading the world…</span></div>
     <main id="app" tabindex="0">
       <canvas id="globe"></canvas>
       <div id="dot" aria-hidden="true"></div>

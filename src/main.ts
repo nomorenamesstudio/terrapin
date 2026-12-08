@@ -22,7 +22,9 @@ const randomSeed = (): string =>
 async function main(): Promise<void> {
   const app = document.querySelector<HTMLElement>('#app')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#globe')!;
-  const data = (await (await fetch('./data/europe.json')).json()) as WorldData;
+  const response = await fetch('./data/europe.json');
+  if (!response.ok) throw new Error(`map data: HTTP ${response.status}`);
+  const data = (await response.json()) as WorldData;
 
   const params = parseParams(location.search);
   let level = params.level;
@@ -246,7 +248,17 @@ async function main(): Promise<void> {
 
   globe.render();
   pins.update();
-  void globe.ready.then(requestRender);
+  void globe.ready.then(() => {
+    globe.render();
+    pins.update();
+    document.querySelector('#loader')?.remove();
+  });
 }
 
-void main();
+main().catch((error: unknown) => {
+  console.error(error);
+  const loader = document.querySelector('#loader');
+  loader?.classList.add('failed');
+  const text = loader?.querySelector('span');
+  if (text) text.textContent = 'Could not load. Check your connection and reload.';
+});

@@ -393,3 +393,21 @@ test('a 3-2-1 count-in hides the flag, holds the clock and ignores commits', asy
   expect(s.index).toBe(0);
   expect(s.misses).toBe(0);
 });
+
+test('a loader covers the wait, then leaves; a failed load says so', async ({ page }) => {
+  let release = (): void => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/data/europe.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#loader')).toContainText('Loading');
+  release();
+  await expect(page.locator('#loader')).toHaveCount(0);
+
+  await page.unroute('**/data/europe.json');
+  await page.route('**/data/europe.json', (route) => route.fulfill({ status: 500, body: 'no' }));
+  await page.reload();
+  await expect(page.locator('#loader')).toContainText('Could not load');
+});
