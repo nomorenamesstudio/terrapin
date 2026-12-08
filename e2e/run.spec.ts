@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -155,46 +156,45 @@ test('the flag in hand is a toothpick: left-edge stick ending in a point above t
   // the how-to hint lives on the start screen, not over the game
   await expect(page.locator('#start-screen .how')).toBeVisible();
   await page.getByRole('button', { name: 'Start' }).click();
+  // the pin is drawn asynchronously (raster -> folds -> data URL); wait for the pixels
+  await page.waitForFunction(() => {
+    const img = document.querySelector('#current-pin img');
+    return img !== null && img.complete && img.naturalWidth > 0;
+  });
 
+  // the pin is one pre-rendered image whose tip pixel is 3 px in from its left edge
   const dot = await page.locator('#dot').boundingBox();
-  const tip = await page.locator('#current-pin .tip').boundingBox();
-  const stick = await page.locator('#current-pin .stick').boundingBox();
-  const flag = await page.locator('#current-pin img').boundingBox();
+  const pin = await page.locator('#current-pin img').boundingBox();
   const name = await page.locator('#flag-name').boundingBox();
   expect(dot).toBeTruthy();
-  expect(tip).toBeTruthy();
-  expect(stick).toBeTruthy();
-  expect(flag).toBeTruthy();
+  expect(pin).toBeTruthy();
   expect(name).toBeTruthy();
 
-  // the point is directly above the centre dot, just clear of it, and slim like a
-  // pin tip, not a dart head
-  expect(tip!.x + tip!.width / 2).toBeCloseTo(dot!.x + dot!.width / 2, 0);
-  const gap = dot!.y - (tip!.y + tip!.height);
+  // the tip is directly above the centre dot, just clear of it
+  expect(pin!.x + 3).toBeCloseTo(dot!.x + dot!.width / 2, 0);
+  const gap = dot!.y - (pin!.y + pin!.height);
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThanOrEqual(12);
-  expect(tip!.width).toBeLessThanOrEqual(10);
 
-  // a thin stick down the flag's LEFT edge, the flag to the right of it
-  expect(stick!.width).toBeLessThanOrEqual(8);
-  expect(stick!.x).toBeLessThan(flag!.x);
-  // the stick runs the whole height of the flag, not just up to its bottom corner
-  expect(stick!.y).toBeLessThanOrEqual(flag!.y + 1);
-  expect(flag!.x - (stick!.x + stick!.width)).toBeLessThanOrEqual(6);
+  // the stick column hugs the dot's x and the flag extends right of it: the cloth is
+  // much wider than the 6 px of stick at the pin's left edge
+  expect(dot!.x + dot!.width / 2 - pin!.x).toBeLessThanOrEqual(8);
+  expect(pin!.width - 6).toBeGreaterThan(pin!.width / 2);
 
-  // bigger than a planted flag at the same zoom
-  expect(flag!.height).toBeGreaterThan(40);
+  // a full toothpick (cloth plus the long pick below it), not a tiny flag chip
+  expect(pin!.height).toBeGreaterThan(100);
 
-  // on Easy the name sits fully above the flag
-  expect(name!.y + name!.height).toBeLessThanOrEqual(flag!.y + 1);
+  // on Easy the name chip sits fully above the flag in hand
+  expect(name!.y + name!.height).toBeLessThanOrEqual(pin!.y + 1);
 
-  // no hint text in the game view to collide with the buttons
+  // no hint text in the game view to collide with the buttons, and buttons keep
+  // their touch area with the icons
   await expect(page.locator('#hint')).toBeHidden();
   const buttons = await page.locator('#hud-buttons button').all();
   for (const button of buttons) {
     const b = await button.boundingBox();
     expect(b).toBeTruthy();
-    expect(b!.y).toBeGreaterThanOrEqual(0); // in the viewport, not overlapping anything
+    expect(b!.height).toBeGreaterThanOrEqual(40);
   }
 });
 
@@ -219,4 +219,22 @@ test('a seed from the URL is shown as text, never parsed as HTML', async ({ page
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
   await expect(page.locator('#start-seed output')).toHaveText(seed);
   expect(await page.locator('#start-seed img').count()).toBe(0);
+});
+
+test('the globe appears even when textures arrive late, without any input', async ({ page }) => {
+  await page.route('**/textures/*.jpg', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?seed=a');
+  await page.locator('#btn-start').click();
+  // a patch of the globe well away from the flag and the HUD
+  await expect
+    .poll(async () => {
+      const png = await page.screenshot({ clip: { x: 80, y: 560, width: 60, height: 60 } });
+      const { channels } = await sharp(png).stats();
+      return (channels[0].mean + channels[1].mean + channels[2].mean) / 3;
+    })
+    .toBeGreaterThan(60);
 });

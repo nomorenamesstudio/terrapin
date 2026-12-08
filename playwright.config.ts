@@ -7,8 +7,8 @@ export default defineConfig({
   workers: 1,
   use: { baseURL: 'http://localhost:4174' },
   webServer: {
-    command: 'npm run build:test && npx vite preview --port 4174 --strictPort',
+    command: 'npm run build:test && npx vite preview --outDir dist-test --port 4174 --strictPort',
     port: 4174,
-    reuseExistingServer: true,
+    reuseExistingServer: false, // never test against a stale or production build
   },
 });

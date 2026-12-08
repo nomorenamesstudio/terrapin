@@ -30,7 +30,10 @@ export function createStartScreen(opts: {
       <p id="start-best"></p>
       <p id="start-seed">Seed: <output></output></p>
       <p class="how">Drag to aim &middot; pinch or scroll to zoom &middot; tap or Space to commit &middot; R restarts</p>
-      <button id="btn-start" type="button">Start</button>
+      <button id="btn-start" type="button">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>
+        Start
+      </button>
     </div>`;
   // the seed comes from the URL: text only, never HTML
   el.querySelector('#start-seed output')!.textContent = opts.seed;
@@ -87,8 +90,14 @@ export function createEndScreen(opts: {
       <ol id="end-splits"></ol>
       <p id="end-best" hidden>New best!</p>
       <div id="end-buttons">
-        <button id="btn-end-restart" type="button">Restart</button>
-        <button id="btn-end-new" type="button">New order</button>
+        <button id="btn-end-restart" type="button">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M13.65 2.35A8 8 0 1 0 16 8h-2a6 6 0 1 1-1.76-4.24L10 6h6V0l-2.35 2.35z" fill="currentColor"/></svg>
+          Restart
+        </button>
+        <button id="btn-end-new" type="button">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><rect x="1" y="1" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="5.4" cy="5.4" r="1.3" fill="currentColor"/><circle cx="10.6" cy="5.4" r="1.3" fill="currentColor"/><circle cx="5.4" cy="10.6" r="1.3" fill="currentColor"/><circle cx="10.6" cy="10.6" r="1.3" fill="currentColor"/></svg>
+          New order
+        </button>
       </div>
     </div>`;
   app.append(el);

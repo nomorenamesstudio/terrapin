@@ -1,12 +1,10 @@
-// Toothpick pins: the current flag rides above the centre dot with a tip pointing at
-// it, and a correct commit plants a flag whose stick ends exactly at the landing spot.
-// They are DOM overlays re-projected after every render, so they never fight the WebGL
-// scene for depth.
-//
-// The flag in hand is always above planted flags, every flag keeps its own aspect
-// ratio (no letterboxing, so no pixel of another flag can linger beside a square one),
-// and each flag change mounts a fresh <img>: on iOS Safari, reusing one <img> and
-// swapping src leaves the old raster showing in the letterbox area around SVGs.
+// Toothpick flags in the Atlas look, ported from the owner's mockup: a wooden pick
+// with a pointed tip, cloth drawn in slices with folds. Each flag is rendered ONCE
+// per code onto a canvas (rasterised at a fixed pixel size first: iOS Safari draws
+// garbage when slicing an SVG without pixel size), cached as a data URL, and the DOM
+// pins only ever move — no per-frame redrawing. The folds are static, so there is no
+// motion at all, under prefers-reduced-motion or otherwise (except the guarded
+// miss bounce).
 import type { LonLat, View } from '../types';
 
 type PinGlobe = {
@@ -18,21 +16,100 @@ type PinGlobe = {
 const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Flag height in CSS px at a given zoom: readable up close, small when surveying.
-const flagPx = (zoom: number): number => Math.max(10, Math.min(64, 2.8 / zoom));
-const BASE_FLAG_H = 21;
+// One base render for every pin; CSS scales it. The tip is at pixel (3, PIN_H).
+const CLOTH_H = 54;
+const PIN_H = 120;
+const TIP_X = 3;
+const SQUARE = ['ch', 'va'];
 
-// A fresh <img> whose box takes the flag's own proportions once loaded.
-const flagImage = (code: string, alt: string): HTMLImageElement => {
-  const img = document.createElement('img');
-  img.alt = alt;
-  img.src = `flags/${code.toLowerCase()}.svg`;
-  img.addEventListener('load', () => {
-    const ratio = (img.naturalWidth || 4) / (img.naturalHeight || 3);
-    img.style.width = `${Math.round(BASE_FLAG_H * ratio)}px`;
+// Planted pin cloth height at a given zoom: readable up close, small when surveying.
+const clothPx = (zoom: number): number => Math.max(10, Math.min(64, 2.8 / zoom));
+
+const rasterCache = new Map<string, Promise<HTMLCanvasElement>>();
+const pinCache = new Map<string, Promise<string>>();
+
+function flagRaster(code: string): Promise<HTMLCanvasElement> {
+  const cached = rasterCache.get(code);
+  if (cached) return cached;
+  const done = new Promise<HTMLCanvasElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      // fixed pixel size BEFORE any slicing (the iOS Safari SVG-slicing bug)
+      const c = document.createElement('canvas');
+      const square = SQUARE.includes(code.toLowerCase());
+      c.width = square ? 192 : 256;
+      c.height = 192;
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      resolve(c);
+    };
+    img.onerror = () => reject(new Error(`flag ${code} failed to load`));
+    img.src = `flags/${code.toLowerCase()}.svg`;
   });
-  return img;
-};
+  rasterCache.set(code, done);
+  return done;
+}
+
+// The owner's pin(): wood gradient, pointed tip, cloth sliced with folds and shading.
+function drawPin(x: CanvasRenderingContext2D, raster: HTMLCanvasElement): void {
+  const w = Math.round((CLOTH_H * raster.width) / raster.height);
+
+  x.save();
+  x.shadowColor = '#0009';
+  x.shadowBlur = 8;
+  x.shadowOffsetX = 4;
+  x.shadowOffsetY = 5;
+  const wood = x.createLinearGradient(TIP_X - 3, 0, TIP_X + 3, 0);
+  wood.addColorStop(0, '#8a6234');
+  wood.addColorStop(0.45, '#f0d29b');
+  wood.addColorStop(1, '#a2763f');
+  x.fillStyle = wood;
+  x.beginPath();
+  x.moveTo(TIP_X - 3, 1);
+  x.lineTo(TIP_X + 3, 1);
+  x.lineTo(TIP_X + 3, PIN_H - 16);
+  x.lineTo(TIP_X, PIN_H);
+  x.lineTo(TIP_X - 3, PIN_H - 16);
+  x.closePath();
+  x.fill();
+  x.restore();
+
+  const cloth = document.createElement('canvas');
+  cloth.width = w;
+  cloth.height = CLOTH_H + 12;
+  const g = cloth.getContext('2d')!;
+  for (let i = 0; i < w; i++) {
+    const t = i / w;
+    const dy = 6 + Math.sin(t * 7.5) * 4.5 * t;
+    const slope = Math.cos(t * 7.5) * Math.min(1, t * 2);
+    g.drawImage(raster, t * raster.width, 0, raster.width / w, raster.height, i, dy, 1.4, CLOTH_H);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = slope > 0 ? `rgba(0,0,0,${0.28 * slope})` : `rgba(255,255,255,${-0.2 * slope})`;
+    g.fillRect(i, dy, 1, CLOTH_H);
+    g.globalCompositeOperation = 'source-over';
+  }
+  x.save();
+  x.shadowColor = '#0008';
+  x.shadowBlur = 10;
+  x.shadowOffsetY = 5;
+  x.drawImage(cloth, TIP_X + 2, 4);
+  x.restore();
+}
+
+/** The full toothpick for a flag as a data URL, rendered once and cached per code. */
+function pinUrl(code: string): Promise<string> {
+  const cached = pinCache.get(code);
+  if (cached) return cached;
+  const done = flagRaster(code).then((raster) => {
+    const w = Math.round((CLOTH_H * raster.width) / raster.height);
+    const c = document.createElement('canvas');
+    c.width = w + 6;
+    c.height = PIN_H;
+    drawPin(c.getContext('2d')!, raster);
+    return c.toDataURL('image/png');
+  });
+  pinCache.set(code, done);
+  return done;
+}
 
 export function createPins(globe: PinGlobe): {
   setCurrent(code: string | null, name?: string): void;
@@ -46,29 +123,26 @@ export function createPins(globe: PinGlobe): {
   layer.id = 'pins';
   root.append(layer);
 
-  // Planted pins: the box is the stick column; the flag hangs to its right. The flag in
-  // hand is the same toothpick, only bigger, and it shows the point it will land on.
-  const makePin = (code: string | null, withTip: boolean): HTMLElement => {
+  const mount = (code: string, alt: string): HTMLImageElement => {
+    const img = document.createElement('img');
+    img.alt = alt;
+    img.decoding = 'async';
+    void pinUrl(code).then((url) => {
+      img.src = url;
+    });
+    return img;
+  };
+
+  const makePin = (code: string): HTMLElement => {
     const el = document.createElement('div');
     el.className = 'pin';
-    const body = document.createElement('div');
-    body.className = 'body';
-    const stick = document.createElement('div');
-    stick.className = 'stick';
-    body.append(stick);
-    if (withTip) {
-      const tip = document.createElement('div');
-      tip.className = 'tip';
-      body.append(tip);
-    }
-    if (code) body.append(flagImage(code, ''));
-    el.append(body);
+    el.append(mount(code, ''));
     return el;
   };
 
-  const current = makePin('', true);
+  // The flag in hand: the same toothpick at full size, tip pointing at the dot.
+  const current = document.createElement('div');
   current.id = 'current-pin';
-  const currentBody = current.querySelector<HTMLElement>('.body')!;
   let currentImg: HTMLImageElement | null = null;
   const nameEl = document.createElement('div');
   nameEl.id = 'flag-name';
@@ -95,34 +169,34 @@ export function createPins(globe: PinGlobe): {
         nameEl.textContent = '';
         return;
       }
-      currentImg?.remove(); // a fresh element: no stale raster of the previous flag
-      currentImg = flagImage(code, name ?? '');
-      const tip = current.querySelector('.tip')!;
-      currentBody.insertBefore(currentImg, tip); // flag above the tip, stick on the left
+      // a fresh <img> per flag: no stale raster of the previous flag can linger
+      currentImg?.remove();
+      currentImg = mount(code, name ?? '');
+      current.append(currentImg);
       current.style.display = '';
       nameEl.textContent = name ?? '';
     },
     plant(code, at) {
-      const el = makePin(code, false);
+      const el = makePin(code);
       layer.append(el);
       planted.push({ at, el });
     },
     bounce() {
       if (reducedMotion()) return; // no motion under prefers-reduced-motion
-      currentBody.classList.remove('bounce');
-      void currentBody.offsetWidth; // restart the CSS animation
-      currentBody.classList.add('bounce');
+      current.classList.remove('bounce');
+      void current.offsetWidth; // restart the CSS animation
+      current.classList.add('bounce');
     },
     clear: clearAll,
     update() {
-      const h = flagPx(globe.getView().zoom);
-      layer.style.setProperty('--pin-scale', String(h / BASE_FLAG_H));
+      const scale = clothPx(globe.getView().zoom) / CLOTH_H;
+      layer.style.setProperty('--pin-scale', String(scale));
       const pts = planted.map((p) => {
         const { x, y, visible } = globe.project(p.at);
         return { p, x, y, visible };
       });
       // Splay: push pairs that crowd each other apart along their own axis.
-      const sep = h * 1.2;
+      const sep = clothPx(globe.getView().zoom) * 1.2;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i];
         if (!a.visible) continue;
@@ -144,7 +218,8 @@ export function createPins(globe: PinGlobe): {
       }
       for (const pt of pts) {
         pt.p.el.style.display = pt.visible ? '' : 'none';
-        pt.p.el.style.transform = `translate(${pt.x}px, ${pt.y}px) scale(var(--pin-scale, 1))`;
+        // translate so the tip pixel (3, 120) lands on the projected point
+        pt.p.el.style.transform = `translate(${pt.x - TIP_X}px, ${pt.y - PIN_H}px) scale(var(--pin-scale, 1))`;
       }
     },
   };

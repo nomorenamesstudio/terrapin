@@ -10,6 +10,8 @@ import type { Country, Level, View, WorldData } from './types';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createGlobe } from './globe/scene';
+import '@fontsource/alegreya-sans/500.css';
+import '@fontsource/alegreya-sans/800.css';
 import './style.css';
 
 async function main(): Promise<void> {
@@ -190,6 +192,7 @@ async function main(): Promise<void> {
       },
       view: (): View => globe.getView(),
       snapshot: (): string => globe.snapshot(),
+      stats: (): Record<string, unknown> => globe.stats(),
       state: (): Record<string, unknown> => ({
         seed,
         level,
@@ -206,6 +209,7 @@ async function main(): Promise<void> {
 
   globe.render();
   pins.update();
+  void globe.ready.then(requestRender);
 }
 
 void main();

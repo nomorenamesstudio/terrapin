@@ -10,7 +10,8 @@
     "e2e": "playwright test",
     "data": "node scripts/build-data.ts",
     "flags": "node scripts/copy-flags.ts",
-    "build:test": "vite build --mode test"
+    "texture": "node scripts/build-texture.ts",
+    "build:test": "vite build --mode test --outDir dist-test"
   },
   "dependencies": {
     "d3-geo": "^3.1.1",
@@ -19,12 +20,14 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@types/d3-geo": "^3.0.6",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.10.5",
     "@types/three": "^0.187.0",
     "flag-icons": "^7.6.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vite": "^7.1.14",
     "vitest": "^3.2.4"

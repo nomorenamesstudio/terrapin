@@ -25,16 +25,19 @@ const edgeKey = (i: number, j: number): string => (i < j ? `${i}-${j}` : `${j}-$
 
 export function buildCountryMesh(country: Country): {
   positions: Float32Array;
+  uvs: Float32Array;
   indices: Uint32Array;
   borders: Float32Array;
 } {
   const vec: number[] = []; // flat unit vectors, 3 per vertex
   const ll: number[] = []; // flat lon/lat, 2 per vertex
+  const uv: number[] = []; // flat equirectangular uvs, 2 per vertex
   const boundary = new Set<string>(); // original ring edges; never split, never long
   const triangles: number[] = [];
 
   const addVertex = (lon: number, lat: number): number => {
     ll.push(lon, lat);
+    uv.push(lon / 360 + 0.5, lat / 180 + 0.5);
     const v = lonLatToVec([lon, lat]);
     vec.push(v[0], v[1], v[2]);
     return ll.length / 2 - 1;
@@ -125,6 +128,7 @@ export function buildCountryMesh(country: Country): {
 
   return {
     positions: new Float32Array(vec),
+    uvs: new Float32Array(uv),
     indices: new Uint32Array(triangles),
     borders: new Float32Array(borders),
   };

@@ -17,11 +17,17 @@ export function createHud(handlers: { onRestart(): void; onNewOrder(): void }): 
     <div id="hud-top">
       <span id="hud-left"></span>
       <span id="hud-timer">0:00.0</span>
-      <span id="hud-split"></span>
+      <span id="hud-split" style="visibility: hidden"></span>
     </div>
     <div id="hud-buttons">
-      <button id="btn-restart" type="button">Restart</button>
-      <button id="btn-new-order" type="button">New order</button>
+      <button id="btn-restart" type="button">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M13.65 2.35A8 8 0 1 0 16 8h-2a6 6 0 1 1-1.76-4.24L10 6h6V0l-2.35 2.35z" fill="currentColor"/></svg>
+        Restart
+      </button>
+      <button id="btn-new-order" type="button">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><rect x="1" y="1" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="5.4" cy="5.4" r="1.3" fill="currentColor"/><circle cx="10.6" cy="5.4" r="1.3" fill="currentColor"/><circle cx="5.4" cy="10.6" r="1.3" fill="currentColor"/><circle cx="10.6" cy="10.6" r="1.3" fill="currentColor"/></svg>
+        New order
+      </button>
     </div>
     <div id="status" role="status" aria-live="polite"></div>`;
   app.append(hud);
@@ -51,7 +57,9 @@ export function createHud(handlers: { onRestart(): void; onNewOrder(): void }): 
       (hud.querySelector('#hud-left') as HTMLElement).textContent = `${left} left`;
     },
     setLastSplit(text: string): void {
-      (hud.querySelector('#hud-split') as HTMLElement).textContent = text;
+      const split = hud.querySelector('#hud-split') as HTMLElement;
+      split.textContent = text;
+      split.style.visibility = text === '' ? 'hidden' : 'visible'; // no bare chip
     },
     flash(text: string): void {
       status.textContent = text;
