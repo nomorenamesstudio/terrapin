@@ -6,12 +6,17 @@
 import * as THREE from 'three';
 import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
 import { buildCountryMesh, lonLatToVec } from './mesh';
+import { MICROSTATES } from '../types';
 import type { View, WorldData } from '../types';
 
-const OCEAN = '#0a2540';
+const BACKDROP = '#040d18'; // page around the globe: darker than the ocean on purpose
+const OCEAN = '#0e3156';
 const LAND = '#7b8794';
 const FILL = '#f2b544';
 const BORDER = '#e8eef4';
+// Microstates are drawn a hair above their hosts so the enlarged shapes sit on top
+// without z-fighting; at the zoom levels they matter, the parallax is sub-pixel.
+const MICRO_LIFT = 1.0002;
 
 export function createGlobe(
   canvas: HTMLCanvasElement,
@@ -29,7 +34,7 @@ export function createGlobe(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(OCEAN);
+  scene.background = new THREE.Color(BACKDROP);
 
   // Near plane: a fifth of the closest approach, so the surface never clips.
   const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, MIN_ZOOM / 5, 5);
@@ -44,6 +49,10 @@ export function createGlobe(
 
   const fills = new Map<string, THREE.MeshBasicMaterial>();
   const borderChunks: Float32Array[] = [];
+  const microBorderChunks: Float32Array[] = [];
+  const above = new THREE.Group(); // microstates, lifted over their hosts
+  above.scale.setScalar(MICRO_LIFT);
+  scene.add(above);
   for (const country of data.countries) {
     const { positions, indices, borders } = buildCountryMesh(country);
     const geometry = new THREE.BufferGeometry();
@@ -57,18 +66,25 @@ export function createGlobe(
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     });
-    scene.add(new THREE.Mesh(geometry, material));
+    const mesh = new THREE.Mesh(geometry, material);
+    const isMicro = MICROSTATES.has(country.code);
+    (isMicro ? above : scene).add(mesh);
     fills.set(country.code, material);
-    if (borders.length > 0) borderChunks.push(borders);
+    if (borders.length > 0) (isMicro ? microBorderChunks : borderChunks).push(borders);
   }
 
-  // All borders in one line object, at the same radius as the land (the land's
+  // All borders in one line object each, at the same radius as their land (the land's
   // polygon offset keeps them visible).
   const borderLines = new THREE.LineSegments(
     mergeBorders(borderChunks),
     new THREE.LineBasicMaterial({ color: BORDER }),
   );
   scene.add(borderLines);
+  const microBorderLines = new THREE.LineSegments(
+    mergeBorders(microBorderChunks),
+    new THREE.LineBasicMaterial({ color: BORDER }),
+  );
+  above.add(microBorderLines);
 
   let view: View = { ...START_VIEW };
   let dirty = true;
@@ -92,6 +108,7 @@ export function createGlobe(
     },
     setBordersVisible(b: boolean): void {
       borderLines.visible = b;
+      microBorderLines.visible = b;
       dirty = true;
     },
     fillCountry(code: string): void {

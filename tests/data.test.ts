@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { geoArea, geoDistance } from 'd3-geo';
+import { geoArea, geoContains, geoDistance } from 'd3-geo';
 import { describe, expect, it } from 'vitest';
 import { countryAt } from '../src/data/hitTest';
 import type { Country, WorldData } from '../src/types';
@@ -8,6 +8,8 @@ import type { Country, WorldData } from '../src/types';
 const world: WorldData = JSON.parse(
   readFileSync(new URL('../public/data/europe.json', import.meta.url), 'utf8'),
 );
+
+const at = (lon: number, lat: number) => countryAt(world, [lon, lat]);
 
 // The 46 playable codes, exactly as listed in the spec.
 const PLAYABLE =
@@ -67,15 +69,13 @@ describe('built world data', () => {
 });
 
 describe('countryAt', () => {
-  const at = (lon: number, lat: number) => countryAt(world, [lon, lat]);
-
   it('finds the right country at known points', () => {
     expect(at(34.1, 44.95)?.code).toBe('UA'); // Crimea (UN position)
     expect(at(33.52, 44.6)?.code).toBe('UA');
     expect(at(33.37, 35.2)?.code).toBe('CY'); // Nicosia, north side of the Green Line
     expect(at(21.17, 42.66)?.code).toBe('XK');
     expect(at(12.4534, 41.9029)?.code).toBe('VA'); // microstate beats Italy
-    expect(at(12.4964, 41.9028)?.code).toBe('IT');
+    expect(at(12.5, 42.6)?.code).toBe('IT'); // central Italy (Rome is inside the enlarged Vatican now)
     expect(at(12.4473, 43.9361)?.code).toBe('SM');
     expect(at(7.4197, 43.7325)?.code).toBe('MC');
     expect(at(37.62, 55.75)?.code).toBe('RU');
@@ -90,5 +90,59 @@ describe('countryAt', () => {
     const tr = at(32.85, 39.93) as Country;
     expect(tr.code).toBe('TR');
     expect(tr.playable).toBe(false);
+  });
+});
+
+describe('microstates', () => {
+  const MICRO = ['VA', 'MC', 'SM', 'LI', 'MT', 'AD'];
+  const EARTH_RADIUS_KM = 6371;
+  const of = (code: string) => world.countries.find((c) => c.code === code)!;
+  const diameterKm = (code: string) =>
+    2 *
+    Math.sqrt(
+      (geoArea({ type: 'MultiPolygon', coordinates: of(code).polygons }) * EARTH_RADIUS_KM ** 2) /
+        Math.PI,
+    );
+
+  it('gives each of the six at least 30 km across (equivalent-circle diameter)', () => {
+    for (const code of MICRO) expect(diameterKm(code)).toBeGreaterThanOrEqual(30);
+  });
+
+  it('judges Vatican across its whole enlarged shape, and central Italy still Italy', () => {
+    expect(at(12.4534, 41.9029)?.code).toBe('VA'); // centre
+    expect(at(12.5503, 41.9029)?.code).toBe('VA'); // 8 km east of the centre
+    expect(at(12.5, 42.6)?.code).toBe('IT');
+  });
+
+  it('still resolves the Monaco and San Marino centres', () => {
+    expect(at(7.4197, 43.7325)?.code).toBe('MC');
+    expect(at(12.4473, 43.9361)?.code).toBe('SM');
+  });
+
+  it('has no host holes left inside the six, and keeps unrelated holes (Lesotho)', () => {
+    for (const host of ['IT', 'FR', 'CH', 'AT', 'ES'])
+      for (const poly of of(host).polygons)
+        for (let h = 1; h < poly.length; h++) {
+          const ring = poly[h];
+          const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length;
+          const cy = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+          for (const m of MICRO)
+            expect(
+              geoContains({ type: 'MultiPolygon', coordinates: of(m).polygons }, [cx, cy]),
+            ).toBe(false);
+        }
+    expect(of('ZA').polygons.some((p) => p.length > 1)).toBe(true);
+  });
+
+  it('has no enlarged microstate covering another', () => {
+    for (const a of MICRO)
+      for (const b of MICRO) {
+        if (a === b) continue;
+        const A = of(a);
+        const geoB = { type: 'MultiPolygon' as const, coordinates: of(b).polygons };
+        for (const poly of A.polygons)
+          for (const ring of poly)
+            for (const p of ring) expect(geoContains(geoB, p)).toBe(false);
+      }
   });
 });

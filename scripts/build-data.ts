@@ -6,6 +6,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { geoArea, geoContains, geoDistance, geoInterpolate } from 'd3-geo';
+import { MICROSTATES } from '../src/types.ts';
 import type { Country, LonLat, Polygon, Ring, WorldData } from '../src/types';
 
 const VERSION = 'v5.1.2';
@@ -25,6 +26,8 @@ const DROPPABLE_CYPRUS = new Set(['CYN', 'CNM', 'WSB', 'ESB']);
 const BOX: [number, number, number, number] = [-35, 27, 70, 82]; // lon min, lat min, lon max, lat max
 const MAX_EDGE_DEG = 0.499; // target segment length; stays <= 0.5 after rounding to 5 decimals
 const RAD_TO_DEG = 180 / Math.PI;
+const EARTH_RADIUS_KM = 6371;
+const MIN_MICROSTATE_KM = 30; // owner value: every microstate at least this far across
 
 type RawRing = [number, number][];
 type NEGeometry =
@@ -94,6 +97,50 @@ const round = (p: [number, number]): LonLat => [
   Math.round(p[1] * 1e5) / 1e5,
 ];
 
+// Equivalent-circle diameter in km of a feature's raw geometry.
+function diameterKm(f: NEFeature): number {
+  if (!f.geometry) return 0;
+  const area = geoArea(f.geometry as Parameters<typeof geoArea>[0]);
+  return 2 * Math.sqrt((area * EARTH_RADIUS_KM ** 2) / Math.PI);
+}
+
+function centroidOf(f: NEFeature): [number, number] {
+  let lon = 0;
+  let lat = 0;
+  let n = 0;
+  eachRing(f, (ring) => {
+    for (const p of ring) {
+      lon += p[0];
+      lat += p[1];
+      n++;
+    }
+  });
+  return [lon / n, lat / n];
+}
+
+// Scales a feature's whole geometry about its centre ON THE SPHERE, along the
+// geodesics centre->vertex (geoInterpolate extrapolates past t=1). All islands of a
+// feature scale about the one common centre. Never called with scale < 1.
+function scaled(f: NEFeature, scale: number): NEFeature {
+  const c = centroidOf(f);
+  const mapRing = (ring: RawRing): RawRing =>
+    ring.map((p) => (geoDistance(c, p) === 0 ? p : geoInterpolate(c, p)(scale)));
+  const geometry = f.geometry;
+  if (!geometry) return f;
+  if (geometry.type === 'Polygon')
+    return {
+      properties: f.properties,
+      geometry: { type: 'Polygon', coordinates: geometry.coordinates.map(mapRing) },
+    };
+  return {
+    properties: f.properties,
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: geometry.coordinates.map((rings) => rings.map(mapRing)),
+    },
+  };
+}
+
 // Closes the ring, rounds to 5 decimals and inserts great-circle points so no edge exceeds 0.5 deg.
 function densify(raw: RawRing): LonLat[] {
   const pts =
@@ -153,7 +200,14 @@ async function main(): Promise<void> {
   const seen = new Map<string, string>(); // code -> name, to fail loudly on duplicates
   const dropped: string[] = [];
 
-  const add = (f: NEFeature): void => {
+  const add = (fRaw: NEFeature): void => {
+    // Microstates are enlarged about their own centre so a phone can hit them;
+    // anything already wide enough is left alone (never shrink one).
+    let f = fRaw;
+    if (MICROSTATES.has(codeOf(f))) {
+      const d = diameterKm(f);
+      if (d < MIN_MICROSTATE_KM) f = scaled(f, MIN_MICROSTATE_KM / d);
+    }
     const polygons = polygonsOf(f);
     if (polygons.length === 0) return; // feature with no usable land
     const iso = codeOf(f);
@@ -209,6 +263,30 @@ async function main(): Promise<void> {
     add(f);
   }
 
+  // Host holes punched for the microstates at their original size are stale now that
+  // the shapes are larger: the host ring under the microstate must be solid land. Only
+  // holes inside the six are dropped; unrelated ones (Lesotho, Baikonur, Bir Tawil) stay.
+  const micros = countries.filter((c) => MICROSTATES.has(c.code));
+  let holesRemoved = 0;
+  for (const host of countries) {
+    if (MICROSTATES.has(host.code)) continue;
+    for (const poly of host.polygons) {
+      for (let h = poly.length - 1; h >= 1; h--) {
+        const ring = poly[h];
+        const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length;
+        const cy = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+        if (
+          micros.some((m) =>
+            geoContains({ type: 'MultiPolygon', coordinates: m.polygons }, [cx, cy]),
+          )
+        ) {
+          poly.splice(h, 1); // the outer ring stays at index 0
+          holesRemoved++;
+        }
+      }
+    }
+  }
+
   for (const code of PLAYABLE)
     if (!seen.has(code)) throw new Error(`missing playable country ${code}`);
 
@@ -223,10 +301,23 @@ async function main(): Promise<void> {
   );
   const raw = Buffer.byteLength(json);
   const gz = gzipSync(json, { level: 9 }).length;
+  const microSizes = micros
+    .map((m) => {
+      const d =
+        2 *
+        Math.sqrt(
+          (geoArea({ type: 'MultiPolygon', coordinates: m.polygons }) * EARTH_RADIUS_KM ** 2) /
+            Math.PI,
+        );
+      return `${m.code} ${d.toFixed(1)} km`;
+    })
+    .join(', ');
   console.log(
     `europe.json: ${countries.length} countries (${countries.filter((c) => c.playable).length} playable), ${points} points`,
   );
   if (dropped.length > 0) console.log(`dropped as overlapping _ukr Cyprus: ${dropped.join(', ')}`);
+  console.log(`microstates: ${microSizes}`);
+  console.log(`stale microstate holes removed: ${holesRemoved}`);
   console.log(`size: ${(raw / 1e6).toFixed(1)} MB raw, ${(gz / 1e6).toFixed(2)} MB gzipped`);
 }
 

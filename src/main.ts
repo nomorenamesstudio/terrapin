@@ -11,7 +11,16 @@ async function main(): Promise<void> {
   const data = (await (await fetch('./data/europe.json')).json()) as WorldData;
 
   const globe = createGlobe(canvas, data);
-  const draw = (): void => globe.render();
+
+  // At most one render per animation frame, however many input events arrive.
+  let frame = 0;
+  const requestRender = (): void => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      globe.render();
+    });
+  };
 
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   const onCommit = (): void => {
@@ -23,7 +32,7 @@ async function main(): Promise<void> {
     } else {
       status.textContent = 'Ocean';
     }
-    draw();
+    requestRender();
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => {
       status.textContent = '';
@@ -35,12 +44,12 @@ async function main(): Promise<void> {
     () => globe.getView(),
     (v) => {
       globe.setView(v);
-      draw();
+      requestRender();
     },
     onCommit,
   );
-  window.addEventListener('resize', draw);
-  draw();
+  window.addEventListener('resize', requestRender);
+  globe.render();
 }
 
 void main();

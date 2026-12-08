@@ -2,7 +2,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: #0a2540;
+  background: #040d18; /* matches the scene backdrop so the canvas never flashes */
 }
 
 #app {
@@ -29,7 +29,7 @@ body {
   margin: -4px 0 0 -4px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 0 0 2px #0a2540;
+  box-shadow: 0 0 0 2px #040d18;
   pointer-events: none;
 }
 
@@ -42,6 +42,7 @@ body {
   color: #ffffff;
   font: 600 16px/1.2 system-ui, sans-serif;
   min-height: 1.2em;
+  text-shadow: 0 1px 2px #040d18;
   pointer-events: none;
 }
 
@@ -53,5 +54,6 @@ body {
   text-align: center;
   color: #b8c7d6;
   font: 12px/1.4 system-ui, sans-serif;
+  text-shadow: 0 1px 2px #040d18;
   pointer-events: none;
 }

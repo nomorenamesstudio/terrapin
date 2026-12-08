@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { geoArea } from 'd3-geo';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { attachControls } from '../src/globe/controls';
 import { buildCountryMesh, lonLatToVec, vecToLonLat } from '../src/globe/mesh';
 import type { View, WorldData } from '../src/types';
@@ -135,6 +135,34 @@ function fakeEl() {
 
 describe('attachControls', () => {
   const base: View = { lon: 15, lat: 52, zoom: 1.5 };
+  type Frame = (t: number) => void;
+  let pending: Map<number, Frame>;
+  let nextHandle: number;
+
+  beforeEach(() => {
+    pending = new Map();
+    nextHandle = 0;
+    (globalThis as Record<string, unknown>).requestAnimationFrame = (cb: Frame) => {
+      pending.set(++nextHandle, cb);
+      return nextHandle;
+    };
+    (globalThis as Record<string, unknown>).cancelAnimationFrame = (handle: number) => {
+      pending.delete(handle);
+    };
+  });
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).requestAnimationFrame;
+    delete (globalThis as Record<string, unknown>).cancelAnimationFrame;
+    delete (globalThis as Record<string, unknown>).matchMedia;
+  });
+
+  // Runs one animation frame at time t; glides reschedule themselves inside.
+  const pump = (t: number): void => {
+    const callbacks = [...pending.values()];
+    pending.clear();
+    for (const cb of callbacks) cb(t);
+  };
+
   function harness(get: () => View = () => base) {
     const el = fakeEl();
     const sets: View[] = [];
@@ -142,12 +170,12 @@ describe('attachControls', () => {
     attachControls(el as unknown as HTMLElement, get, (v) => sets.push({ ...v }), () => {
       commits++;
     });
-    const down = (id: number, x: number, y: number) =>
-      el.dispatch('pointerdown', { pointerId: id, clientX: x, clientY: y });
-    const move = (id: number, x: number, y: number) =>
-      el.dispatch('pointermove', { pointerId: id, clientX: x, clientY: y });
-    const up = (id: number, x: number, y: number) =>
-      el.dispatch('pointerup', { pointerId: id, clientX: x, clientY: y });
+    const down = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointerdown', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
+    const move = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointermove', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
+    const up = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointerup', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
     return { el, sets, commits: () => commits, down, move, up };
   }
 
@@ -221,5 +249,169 @@ describe('attachControls', () => {
     h.el.dispatch('keydown', { key: 'Enter' });
     h.el.dispatch('keydown', { key: ' ' });
     expect(h.commits()).toBe(2);
+  });
+
+  // A tracked harness for glide tests: set() writes back into the view get() returns.
+  function glideHarness() {
+    let view: View = { ...base };
+    const el = fakeEl();
+    const sets: View[] = [];
+    let commits = 0;
+    attachControls(
+      el as unknown as HTMLElement,
+      () => view,
+      (v) => {
+        view = { ...v };
+        sets.push({ ...v });
+      },
+      () => {
+        commits++;
+      },
+    );
+    const down = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointerdown', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
+    const move = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointermove', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
+    const up = (id: number, x: number, y: number, t?: number) =>
+      el.dispatch('pointerup', { pointerId: id, clientX: x, clientY: y, ...(t !== undefined && { timeStamp: t }) });
+    // five 40 px moves 16 ms apart, released right after the last move (t0 + 80)
+    const flick = (t0 = 0): number => {
+      let t = t0;
+      down(1, 100, 100, t);
+      for (let i = 1; i <= 5; i++) {
+        t += 16;
+        move(1, 100 + i * 40, 100, t);
+      }
+      up(1, 300, 100, t);
+      return t;
+    };
+    return {
+      set: (v: View) => {
+        view = v;
+      }, el, sets, view: () => view, commits: () => commits, down, move, up, flick };
+  }
+
+  it('glides after a released drag, decays to a stop, frame-rate independently', () => {
+    const a = glideHarness();
+    const release = a.flick();
+    const lonAtRelease = a.view().lon;
+    const setsAtRelease = a.sets.length;
+    for (let t = release + 16; t <= release + 4000; t += 16) pump(t);
+    expect(Math.abs(a.view().lon - lonAtRelease)).toBeGreaterThan(10); // it really glided
+    expect(a.sets.length).toBeGreaterThan(setsAtRelease);
+    const setsA = a.sets.length;
+    pump(release + 4400);
+    expect(a.sets.length).toBe(setsA); // and came to a stop
+
+    // the same drag, but a few huge frames instead of ~250 small ones: same total
+    const b = glideHarness();
+    const releaseB = b.flick();
+    for (const t of [releaseB + 2400, releaseB + 4800, releaseB + 7200]) pump(t);
+    expect(Math.abs(b.view().lon - a.view().lon)).toBeLessThan(1e-6);
+  });
+
+  it('a flick across the antimeridian glides the short way', () => {
+    const h = glideHarness();
+    h.flick();
+    const travel = base.lon - h.view().lon; // degrees one flick drags westward
+    h.down(9, 0, 0, 500); // stop that glide
+    h.up(9, 0, 0, 500);
+    // start so that 180 is crossed in the middle of the next drag
+    h.set({ ...base, lon: -180 + travel / 2 });
+    const end = h.flick(1000);
+    const atRelease = h.view().lon;
+    expect(atRelease).toBeGreaterThan(0); // it really crossed
+    pump(end + 16);
+    const step = ((h.view().lon - atRelease + 540) % 360) - 180;
+    expect(step).toBeLessThan(0); // still westward
+    expect(step).toBeGreaterThan(-20);
+  });
+
+  it('a tap during a glide only stops it, and does not commit', () => {
+    const h = glideHarness();
+    h.flick();
+    pump(96);
+    const setsSoFar = h.sets.length;
+    expect(setsSoFar).toBeGreaterThan(0);
+    h.down(2, 300, 300);
+    h.up(2, 300, 300);
+    expect(h.commits()).toBe(0);
+    pump(112);
+    pump(128);
+    expect(h.sets.length).toBe(setsSoFar);
+  });
+
+  it('touching, a wheel tick, a pinch and an arrow key each stop a glide', () => {
+    for (const kind of ['touch', 'wheel', 'pinch', 'arrow'] as const) {
+      const h = glideHarness();
+      h.flick();
+      const before = h.sets.length;
+      pump(96);
+      expect(h.sets.length).toBeGreaterThan(before); // the glide is running
+      if (kind === 'touch') h.down(2, 200, 200);
+      if (kind === 'wheel') h.el.dispatch('wheel', { deltaY: 120 });
+      if (kind === 'pinch') {
+        h.down(2, 200, 200);
+        h.down(3, 260, 200);
+      }
+      if (kind === 'arrow') h.el.dispatch('keydown', { key: 'ArrowLeft' });
+      const after = h.sets.length;
+      pump(112);
+      pump(128);
+      expect(h.sets.length).toBe(after);
+      expect(h.commits()).toBe(0);
+    }
+  });
+
+  it('Space during a glide stops it and commits what is under the dot', () => {
+    const h = glideHarness();
+    h.flick();
+    const before = h.sets.length;
+    pump(96);
+    expect(h.sets.length).toBeGreaterThan(before); // the glide is running
+    h.el.dispatch('keydown', { key: ' ' });
+    expect(h.commits()).toBe(1);
+    const after = h.sets.length;
+    pump(112);
+    pump(128);
+    expect(h.sets.length).toBe(after);
+  });
+
+  it('a finger that rested before lifting gives no glide', () => {
+    const fast = glideHarness();
+    fast.flick();
+    const fastBefore = fast.sets.length;
+    pump(96);
+    expect(fast.sets.length).toBeGreaterThan(fastBefore); // the same flick, no rest, glides
+
+    const h = glideHarness();
+    let t = 0;
+    h.down(1, 100, 100, t);
+    for (let i = 1; i <= 5; i++) {
+      t += 16;
+      h.move(1, 100 + i * 40, 100, t);
+    }
+    const before = h.sets.length;
+    t += 400; // the finger rests on the glass
+    h.up(1, 300, 100, t);
+    pump(t + 16);
+    pump(t + 32);
+    expect(h.sets.length).toBe(before);
+  });
+
+  it('never glides under prefers-reduced-motion', () => {
+    const normal = glideHarness();
+    normal.flick();
+    const nBefore = normal.sets.length;
+    pump(96);
+    expect(normal.sets.length).toBeGreaterThan(nBefore); // without the flag it glides
+
+    (globalThis as Record<string, unknown>).matchMedia = () => ({ matches: true });
+    const h = glideHarness();
+    h.flick();
+    const before = h.sets.length;
+    pump(96);
+    pump(112);
+    expect(h.sets.length).toBe(before);
   });
 });
