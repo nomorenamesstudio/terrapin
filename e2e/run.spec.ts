@@ -167,11 +167,13 @@ test('the flag in hand is a toothpick: left-edge stick ending in a point above t
   expect(flag).toBeTruthy();
   expect(name).toBeTruthy();
 
-  // the point is directly above the centre dot, just clear of it
+  // the point is directly above the centre dot, just clear of it, and slim like a
+  // pin tip, not a dart head
   expect(tip!.x + tip!.width / 2).toBeCloseTo(dot!.x + dot!.width / 2, 0);
   const gap = dot!.y - (tip!.y + tip!.height);
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThanOrEqual(12);
+  expect(tip!.width).toBeLessThanOrEqual(10);
 
   // a thin stick down the flag's LEFT edge, the flag to the right of it
   expect(stick!.width).toBeLessThanOrEqual(8);
