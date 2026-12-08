@@ -2,6 +2,8 @@
 
 Owner request of 2026-12-08, to be built overnight. Builds on the v1 spec; where they differ, this file wins. Order: A, B, C, D. Each is reviewed with screenshots, committed and pushed before the next.
 
+Usage limits (owner): before each worker run check `orca account list --json` → `result.rateLimits.opencodeGo` (session, weekly, monthly). If DeepSeek is out, **wait for the reset**; Claude does not do the building itself, to save Claude tokens. If only a reset days away would help (weekly or monthly), stop and report.
+
 Git: the owner authorised pushing to the private repo `nomorenamesstudio/terrapin` (token via `.envrc`/sops). Nothing is deployed; the repo's visibility is not changed.
 
 ## A. Regions
