@@ -1,0 +1,66 @@
+# Terrapin v1: Europe flags speedrun
+
+Narrows `brief.md`. Where the two disagree, this file wins.
+
+## Intent
+A browser speedrun people can compete on and show on TikTok and Twitch: spin a globe under a flag on a pin, commit, beat the clock. Zen comes later, possibly as a separate app (Terrapin Zen), on the same engine.
+
+## Goals
+- Aiming feels precise and fast on a phone and a desktop.
+- What is drawn is exactly what is judged.
+- Same seed gives the same flag order for everyone.
+- Small enough to finish.
+
+## Non-goals (v1)
+Zen mode, cork, relief, paint reveal, sound, world map, regions, jigsaw, trackball/roll, Nightmare, accounts, backend, leaderboards, pole markers.
+
+## Anti-goals
+Losing a run to controls or data: a microstate too small to hit, a border that judges differently from how it looks, a timer that keeps wrong time after a tab switch.
+
+## Approaches
+1. **three.js with country meshes (chosen by the owner).** Sharp at any zoom, carries over to Zen. Needs a triangulation step.
+2. three.js with one map image. Less code, blurry on microstates, drawn and judged can differ.
+3. 2D canvas globe with d3-geo. Fastest to play, phone speed unproven, Zen would need a new renderer.
+
+## Countries (owner decided)
+46 flags: AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA.
+Turkey, Georgia, Armenia, Azerbaijan, Kazakhstan and everything else: grey land, no flag. No England/Scotland/Wales/N. Ireland.
+Disputed areas follow the UN position: Crimea is Ukraine. Applying the same rule, northern Cyprus is Cyprus (CTO call). Kosovo is its own country (owner decision, not the UN rule).
+
+## Data
+Natural Earth v5.1.2 GeoJSON. Ukraine, Russia and Cyprus come from `ne_10m_admin_0_countries_ukr`; every other country near Europe from `ne_10m_admin_0_countries`; far-away grey land from `ne_50m_admin_0_countries`. Antarctica is dropped. Built once into a committed JSON file. Flags: `flag-icons`.
+A country's whole geometry counts, overseas parts included.
+
+## Rules
+Levels are one rules object each, chosen before a run, fixed during it.
+
+| Level | Country name | Border lines |
+|---|---|---|
+| Easy | shown | shown |
+| Normal | hidden | shown |
+| Hard | hidden | hidden |
+
+- Timer starts when the first flag appears and is shown in `m:ss.t`.
+- Correct: flag stays planted, country fills instantly, next flag.
+- Wrong: pin pops back, +2000 ms, same flag again. No skipping.
+- A commit counts only inside the true border. No tolerance.
+- Split recorded every 10th correct flag and at the last one.
+- Hard shows coastlines only. Terrain relief is deferred (CTO call).
+
+## Interaction
+The flag stays at screen centre with a dot showing where it lands. The player moves the globe: drag to aim (turntable, north up), wheel or pinch to zoom, tap/click/Space/Enter to commit, arrows and +/- for keyboard. A drag or pinch never commits. Maximum zoom makes Vatican City at least 40 px wide on a 390 px phone screen.
+
+## Seed, replay, share
+- URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
+- Replay: camera states and commits with timestamps, plus seed and level. Stored locally for the personal best, playable back in the app. Local only, so share links carry seed and level, not the replay.
+- Share: image of the finished globe with time, level and seed, plus the link. Native share sheet, else download and copy link.
+- Personal best per level in `localStorage`. Storage failure never breaks a run.
+
+## Constraints
+TypeScript, Vite, three.js, no React, static site, no network calls after loading. Phone Safari and Chrome at 60 fps (mid-range). Keyboard playable, `prefers-reduced-motion` respected, HUD meets WCAG AA, axe in e2e tests.
+
+## Left to the builder
+Colours and layout within the contrast rule (flat, sharp, high contrast, readable in a vertical video), easing, pin look.
+
+## Open, not blocking
+Hosting and domain, licence, name/trademark checks.
