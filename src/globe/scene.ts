@@ -34,7 +34,9 @@ export function createGlobe(
   project(p: LonLat): { x: number; y: number; visible: boolean };
   onReset(cb: () => void): void;
 } {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // Log depth: land chords and the ocean sphere nearly converge in depth at grazing
+  // angles near the limb, which made the ocean bleed through the land there.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
   const scene = new THREE.Scene();

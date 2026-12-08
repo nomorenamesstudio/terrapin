@@ -1,8 +1,21 @@
+:root {
+  --c-backdrop: #040d18; /* page around the globe, matches the scene background */
+  --c-ocean: #0e3156;
+  --c-land: #7b8794;
+  --c-fill: #f2b544;
+  --c-text: #ffffff;
+  --c-text-dim: #b8c7d6;
+  --c-stick: #e0d2b4;
+  --panel: rgba(6, 18, 32, 0.94);
+  --tap: 44px; /* minimum touch hit area */
+  --font-ui: 600 16px/1.2 system-ui, sans-serif;
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
-  background: #040d18; /* matches the scene backdrop so the canvas never flashes */
+  background: var(--c-backdrop);
 }
 
 #app {
@@ -28,9 +41,44 @@ body {
   height: 8px;
   margin: -4px 0 0 -4px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 0 2px #040d18;
+  background: var(--c-text);
+  box-shadow: 0 0 0 2px var(--c-backdrop);
   pointer-events: none;
+}
+
+#hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  text-align: center;
+  color: var(--c-text-dim);
+  font: 12px/1.4 system-ui, sans-serif;
+  text-shadow: 0 1px 2px var(--c-backdrop);
+  pointer-events: none;
+}
+
+/* ---- HUD ---- */
+
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#hud[hidden] {
+  display: none;
+}
+
+#hud-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 0;
+  color: var(--c-text);
+  font: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--c-backdrop);
 }
 
 #status {
@@ -39,23 +87,37 @@ body {
   right: 0;
   top: calc(50% + 18px);
   text-align: center;
-  color: #ffffff;
-  font: 600 16px/1.2 system-ui, sans-serif;
+  color: var(--c-text);
+  font: var(--font-ui);
   min-height: 1.2em;
-  text-shadow: 0 1px 2px #040d18;
-  pointer-events: none;
+  text-shadow: 0 1px 2px var(--c-backdrop);
 }
 
-#hint {
+#hud-buttons {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 8px;
-  text-align: center;
-  color: #b8c7d6;
-  font: 12px/1.4 system-ui, sans-serif;
-  text-shadow: 0 1px 2px #040d18;
-  pointer-events: none;
+  left: 12px;
+  right: 12px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+}
+
+button {
+  pointer-events: auto;
+  touch-action: manipulation; /* no double-tap zoom, no 300 ms tap delay */
+  min-height: var(--tap);
+  padding: 10px 16px;
+  background: var(--panel);
+  color: var(--c-text);
+  border: 1px solid var(--c-text-dim);
+  border-radius: 8px;
+  font: var(--font-ui);
+}
+
+button[aria-pressed='true'] {
+  background: var(--c-fill);
+  color: #30240a;
+  border-color: var(--c-fill);
 }
 
 /* ---- pins ---- */
@@ -67,14 +129,17 @@ body {
   pointer-events: none;
 }
 
+/* A planted pin's box is the stick column: its bottom sits exactly on the landing
+   point, nothing pokes below it. The flag hangs to the right of the stick. */
 #pins .pin {
   position: absolute;
   left: 0;
   top: 0;
-  width: 28px;
-  height: 42px; /* 21px flag + 19px stick + 2px tip */
-  margin: -42px 0 0 -14px; /* bottom centre sits on the planted point */
+  width: 2px;
+  height: 41px;
+  margin: -41px 0 0 -1px;
   transform-origin: 50% 100%;
+  z-index: 1;
 }
 
 #pins .pin .body {
@@ -85,43 +150,65 @@ body {
 #pins .pin .stick {
   position: absolute;
   bottom: 0;
-  left: 13px;
+  left: 0;
   width: 2px;
   height: 20px;
-  background: #e0d2b4;
+  background: var(--c-stick);
 }
 
 #pins .pin img {
   position: absolute;
-  bottom: 19px;
-  left: 0;
-  width: 28px;
+  bottom: 20px;
+  left: 2px;
   height: 21px;
-  object-fit: contain; /* square CH/VA flags keep their aspect */
+  display: block;
 }
 
 #pins .pin .body.bounce {
   animation: pin-pop 300ms ease-out;
 }
 
-/* The flag in hand: fixed size at every zoom so it is always readable. The extra id
-   keeps this stronger than `#pins .pin`. */
+/* The flag in hand: a big readable flag with a pointed tip aimed at the centre dot,
+   always above every planted flag. */
 #pins #current-pin {
+  position: absolute;
   left: 50%;
-  top: 50%;
-  margin: 0;
-  transform: translate(-50%, calc(-100% - 20px)) scale(2.5);
+  top: calc(50% - 6px); /* the tip ends 2 px above the dot instead of hiding it */
+  transform: translate(-50%, -100%);
+  z-index: 5;
+}
+
+#pins #current-pin .body {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: scale(2.5);
+  transform-origin: 50% 100%;
+}
+
+#pins #current-pin .tip {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 10px solid var(--c-stick);
+}
+
+#pins #current-pin img {
+  height: 21px;
+  display: block;
 }
 
 #flag-name {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(50% - 148px); /* just above the 105px flag in hand */
+  top: calc(50% - 96px); /* just above the flag in hand */
   text-align: center;
-  color: #ffffff;
+  color: var(--c-text);
   font: 600 14px/1.2 system-ui, sans-serif;
-  text-shadow: 0 1px 2px #040d18;
+  text-shadow: 0 1px 2px var(--c-backdrop);
   pointer-events: none;
 }
 
@@ -141,4 +228,77 @@ body {
   #pins .pin .body.bounce {
     animation: none; /* the JS guard already skips it; CSS belt for safety */
   }
+}
+
+/* ---- screens ---- */
+
+#start-screen,
+#end-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 13, 24, 0.85);
+  z-index: 10;
+}
+
+#start-screen[hidden],
+#end-screen[hidden] {
+  display: none;
+}
+
+#start-screen .panel,
+#end-screen .panel {
+  background: var(--panel);
+  border: 1px solid var(--c-text-dim);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 320px;
+  text-align: center;
+  color: var(--c-text);
+}
+
+#start-screen h1,
+#end-screen h1 {
+  margin: 0 0 16px;
+  font: var(--font-ui);
+  font-size: 24px;
+}
+
+#start-levels {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+#start-screen p,
+#end-screen p {
+  margin: 0 0 12px;
+  font: var(--font-ui);
+  font-weight: 400;
+}
+
+#end-time {
+  font-size: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+#end-splits {
+  margin: 0 0 16px;
+  padding-left: 1.5em;
+  text-align: left;
+  color: var(--c-text-dim);
+  font: 400 14px/1.6 system-ui, sans-serif;
+}
+
+#end-best {
+  color: var(--c-fill);
+}
+
+#end-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
 }

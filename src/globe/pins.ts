@@ -1,6 +1,12 @@
-// Toothpick pins: the current flag rides above the centre dot, and a correct commit
-// plants a pin at the landing spot. They are DOM overlays re-projected after every
-// render, so they never fight the WebGL scene for depth.
+// Toothpick pins: the current flag rides above the centre dot with a tip pointing at
+// it, and a correct commit plants a flag whose stick ends exactly at the landing spot.
+// They are DOM overlays re-projected after every render, so they never fight the WebGL
+// scene for depth.
+//
+// The flag in hand is always above planted flags, every flag keeps its own aspect
+// ratio (no letterboxing, so no pixel of another flag can linger beside a square one),
+// and each flag change mounts a fresh <img>: on iOS Safari, reusing one <img> and
+// swapping src leaves the old raster showing in the letterbox area around SVGs.
 import type { LonLat, View } from '../types';
 
 type PinGlobe = {
@@ -14,6 +20,19 @@ const reducedMotion = (): boolean =>
 
 // Flag height in CSS px at a given zoom: readable up close, small when surveying.
 const flagPx = (zoom: number): number => Math.max(10, Math.min(64, 2.8 / zoom));
+const BASE_FLAG_H = 21;
+
+// A fresh <img> whose box takes the flag's own proportions once loaded.
+const flagImage = (code: string, alt: string): HTMLImageElement => {
+  const img = document.createElement('img');
+  img.alt = alt;
+  img.src = `flags/${code.toLowerCase()}.svg`;
+  img.addEventListener('load', () => {
+    const ratio = (img.naturalWidth || 4) / (img.naturalHeight || 3);
+    img.style.width = `${Math.round(BASE_FLAG_H * ratio)}px`;
+  });
+  return img;
+};
 
 export function createPins(globe: PinGlobe): {
   setCurrent(code: string | null, name?: string): void;
@@ -27,34 +46,37 @@ export function createPins(globe: PinGlobe): {
   layer.id = 'pins';
   root.append(layer);
 
-  const makePin = (code: string | null): { el: HTMLElement; img: HTMLImageElement; body: HTMLElement } => {
+  // Planted pins: the box is the stick column; the flag hangs to its right.
+  const makePin = (code: string): HTMLElement => {
     const el = document.createElement('div');
     el.className = 'pin';
-    const body = document.createElement('div');
-    body.className = 'body';
-    const stick = document.createElement('div');
-    stick.className = 'stick';
-    const img = document.createElement('img');
-    img.alt = '';
-    if (code) img.src = `flags/${code.toLowerCase()}.svg`;
-    body.append(stick, img);
-    el.append(body);
-    return { el, img, body };
+    el.innerHTML = '<div class="body"><div class="stick"></div></div>';
+    el.querySelector('.body')!.append(flagImage(code, ''));
+    return el;
   };
 
-  const current = makePin(null);
-  current.el.id = 'current-pin';
-  layer.append(current.el);
+  // The flag in hand: flag plus a pointed tip aimed at the centre dot.
+  const current = document.createElement('div');
+  current.id = 'current-pin';
+  const currentBody = document.createElement('div');
+  currentBody.className = 'body';
+  const currentTip = document.createElement('div');
+  currentTip.className = 'tip';
+  currentBody.append(currentTip); // the flag image is inserted before this on set
+  current.append(currentBody);
   const nameEl = document.createElement('div');
   nameEl.id = 'flag-name';
-  layer.append(nameEl);
+  layer.append(current, nameEl);
 
+  let currentImg: HTMLImageElement | null = null;
   const planted: { at: LonLat; el: HTMLElement }[] = [];
 
   const clearAll = (): void => {
     for (const p of planted) p.el.remove();
     planted.length = 0;
-    current.el.style.display = 'none';
+    current.style.display = 'none';
+    currentImg?.remove();
+    currentImg = null;
     nameEl.textContent = '';
   };
   globe.onReset(clearAll);
@@ -62,29 +84,33 @@ export function createPins(globe: PinGlobe): {
   return {
     setCurrent(code, name) {
       if (code === null) {
-        current.el.style.display = 'none';
+        current.style.display = 'none';
+        currentImg?.remove();
+        currentImg = null;
         nameEl.textContent = '';
         return;
       }
-      current.img.src = `flags/${code.toLowerCase()}.svg`;
-      current.el.style.display = '';
+      currentImg?.remove(); // a fresh element: no stale raster of the previous flag
+      currentImg = flagImage(code, name ?? '');
+      currentBody.append(currentImg, currentTip); // flag above, tip pointing at the dot
+      current.style.display = '';
       nameEl.textContent = name ?? '';
     },
     plant(code, at) {
-      const { el } = makePin(code);
+      const el = makePin(code);
       layer.append(el);
       planted.push({ at, el });
     },
     bounce() {
       if (reducedMotion()) return; // no motion under prefers-reduced-motion
-      current.body.classList.remove('bounce');
-      void current.body.offsetWidth; // restart the CSS animation
-      current.body.classList.add('bounce');
+      currentBody.classList.remove('bounce');
+      void currentBody.offsetWidth; // restart the CSS animation
+      currentBody.classList.add('bounce');
     },
     clear: clearAll,
     update() {
       const h = flagPx(globe.getView().zoom);
-      layer.style.setProperty('--pin-scale', String(h / 21));
+      layer.style.setProperty('--pin-scale', String(h / BASE_FLAG_H));
       const pts = planted.map((p) => {
         const { x, y, visible } = globe.project(p.at);
         return { p, x, y, visible };

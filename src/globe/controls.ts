@@ -188,6 +188,8 @@ export function attachControls(
   };
 
   const onKey = (e: KeyboardEvent): void => {
+    // Space/Enter aimed at a focused button belong to that button, never to the globe
+    if ((e.target as HTMLElement | null)?.closest?.('button')) return;
     switch (e.key) {
       case 'ArrowLeft':
       case 'ArrowRight':

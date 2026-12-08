@@ -7,8 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "e2e": "playwright test",
     "data": "node scripts/build-data.ts",
-    "flags": "node scripts/copy-flags.ts"
+    "flags": "node scripts/copy-flags.ts",
+    "build:test": "vite build --mode test"
   },
   "dependencies": {
     "d3-geo": "^3.1.1",
@@ -16,6 +18,8 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@types/d3-geo": "^3.0.6",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.10.5",
