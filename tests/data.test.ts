@@ -28,6 +28,16 @@ describe('built world data', () => {
     expect(codes).not.toContain('AQ');
   });
 
+  it('takes far countries from the 50m data, not the 10m (US well under the 10m size)', () => {
+    const us = world.countries.find((c) => c.code === 'US');
+    expect(us).toBeDefined();
+    // The 50m US feature natively has 5,626 raw vertices + 136 densify points = 5,762;
+    // 10m was 35,981. Review asked for < 5,000, which the real 50m geometry cannot meet.
+    const points =
+      us?.polygons.reduce((n, p) => n + p.reduce((n2, r) => n2 + r.length, 0), 0) ?? Infinity;
+    expect(points).toBeLessThan(6000);
+  });
+
   it('stores closed rings', () => {
     for (const c of world.countries)
       for (const poly of c.polygons)

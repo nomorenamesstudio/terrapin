@@ -66,26 +66,28 @@ function eachRing(f: NEFeature, visit: (ring: RawRing) => void): void {
   for (const poly of polys) for (const ring of poly) visit(ring);
 }
 
-function bounds(f: NEFeature): [number, number, number, number] {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  eachRing(f, (ring) => {
-    for (const [x, y] of ring) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  });
-  return [minX, minY, maxX, maxY];
+// A feature gets 10m detail only when one of its polygons is actually near Europe;
+// a whole-feature bounding box would wrap the antimeridian (e.g. the US via Alaska)
+// and pull far countries in at 10m.
+function polygonNearBox(f: NEFeature, box: [number, number, number, number]): boolean {
+  if (!f.geometry) return false;
+  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  for (const rings of polys) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const ring of rings)
+      for (const [x, y] of ring) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    if (minX <= box[2] && maxX >= box[0] && minY <= box[3] && maxY >= box[1]) return true;
+  }
+  return false;
 }
-
-const intersectsBox = (
-  b: [number, number, number, number],
-  box: [number, number, number, number],
-): boolean => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
 
 const round = (p: [number, number]): LonLat => [
   Math.round(p[0] * 1e5) / 1e5,
@@ -197,14 +199,13 @@ async function main(): Promise<void> {
         continue;
       }
     }
-    if (intersectsBox(bounds(f), BOX)) add(f);
+    if (polygonNearBox(f, BOX)) add(f);
   }
 
-  // 3. Far-away grey land from the 50m default.
+  // 3. Everything else from the 50m default.
   for (const f of fifty) {
     const a3 = prop(f, 'ADM0_A3');
     if (a3 === 'ATA' || includedA3.has(a3) || DROPPABLE_CYPRUS.has(a3)) continue;
-    if (intersectsBox(bounds(f), BOX)) continue;
     add(f);
   }
 

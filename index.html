@@ -2,11 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <title>Terrapin</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" tabindex="0">
+      <canvas id="globe"></canvas>
+      <div id="dot" aria-hidden="true"></div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div id="hint">drag to aim &middot; pinch or scroll to zoom &middot; tap / Space to commit</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
