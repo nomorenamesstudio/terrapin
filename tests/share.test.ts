@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CARD, INSET, insetCentres, partitionMarks } from '../src/ui/share';
+import {
+  CARD,
+  INSET,
+  WORLD_MAP,
+  flatProject,
+  insetCentres,
+  layoutWorldMarks,
+  partitionMarks,
+  worldCardMode,
+} from '../src/ui/share';
 
 describe('share card insets', () => {
   const point = (x: number, y: number, visible = true) => ({ x, y, visible });
@@ -14,6 +23,50 @@ describe('share card insets', () => {
     const { inside, outside } = partitionMarks(marks);
     expect(inside).toEqual([marks[0]]);
     expect(outside).toEqual([marks[1], marks[2], marks[3]]);
+  });
+
+  it('draws World flat with no insets, and every other region on the globe', () => {
+    expect(worldCardMode('world')).toBe('flat');
+    for (const region of ['europe', 'africa', 'americas', 'asia'] as const)
+      expect(worldCardMode(region)).toBe('globe');
+  });
+
+  it('projects the flat world map from corner to corner', () => {
+    expect(flatProject([-180, 90])).toEqual({ x: WORLD_MAP.x, y: WORLD_MAP.y });
+    expect(flatProject([180, -90])).toEqual({
+      x: WORLD_MAP.x + WORLD_MAP.width,
+      y: WORLD_MAP.y + WORLD_MAP.height,
+    });
+    expect(flatProject([0, 0])).toEqual({
+      x: WORLD_MAP.x + WORLD_MAP.width / 2,
+      y: WORLD_MAP.y + WORLD_MAP.height / 2,
+    });
+  });
+
+  it('lays out all 197 World marks inside the map, apart and deterministically', () => {
+    // A worst case for the layout: every flag planted at the same point.
+    const marks = Array.from({ length: 197 }, (_, i) => ({ code: `C${i}`, x: 500, y: 400 }));
+    const a = layoutWorldMarks(marks);
+    const b = layoutWorldMarks(marks);
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(197);
+    for (const p of a) {
+      expect(p.x).toBeGreaterThanOrEqual(WORLD_MAP.x);
+      expect(p.x).toBeLessThanOrEqual(WORLD_MAP.x + WORLD_MAP.width);
+      expect(p.y).toBeGreaterThanOrEqual(WORLD_MAP.y + WORLD_MAP.pinHeight);
+      expect(p.y).toBeLessThanOrEqual(WORLD_MAP.y + WORLD_MAP.height);
+    }
+    for (let i = 0; i < a.length; i++)
+      for (let j = i + 1; j < a.length; j++)
+        expect(Math.hypot(a[i].x - a[j].x, a[i].y - a[j].y)).toBeGreaterThanOrEqual(
+          WORLD_MAP.gap - 0.001,
+        );
+  });
+
+  it('leaves a lone mark exactly where it was planted', () => {
+    expect(layoutWorldMarks([{ code: 'NZ', x: 1040, y: 700 }])).toEqual([
+      { code: 'NZ', x: 1040, y: 700 },
+    ]);
   });
 
   it('lays out up to four insets in a centered row clear of the text', () => {

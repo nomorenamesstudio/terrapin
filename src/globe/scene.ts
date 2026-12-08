@@ -265,9 +265,9 @@ export function createGlobe(
   const baseSet = buildSet(prepared.base);
   const variantByCode = new Map(data.enlargedMicrostates.map((c) => [c.code, c]));
   // The variant set: identical world except the countries listed in
-  // enlargedMicrostates (the six microstates, plus Italy's holes removed).
+  // enlargedMicrostates (the measured small states, plus Italy's holes removed).
   const variantSet = prepared.variant ? buildSet(prepared.variant) : null;
-  // The variant land set: same countries except the six microstates (enlarged) and
+  // The variant land set: same countries except the small states (enlarged) and
   // Italy (holes removed). Everything else shares geometry with the base set, but
   // merging only needs the differing countries drawn from the same data.
   let microstatesEnlarged = false;

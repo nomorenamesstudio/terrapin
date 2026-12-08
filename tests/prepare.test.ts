@@ -4,6 +4,7 @@ import { countryAt } from '../src/data/hitTest';
 import { expandWorld } from '../src/data/expand';
 import { applyPlayable, compactWorld, prepareGeometry } from '../src/globe/prepare';
 import { REGION_SET } from '../src/regions';
+import { MICROSTATES } from '../src/types';
 import type { LonLat, WorldData } from '../src/types';
 
 const world: WorldData = JSON.parse(
@@ -51,9 +52,7 @@ describe('worker world preparation', () => {
       }
       expect(covered).toBe(vertices);
       expect(set.land.play).toHaveLength(vertices);
-      expect(set.microRanges.map((r) => r.code).sort()).toEqual(
-        [...'AD LI MC MT SM VA'.split(' ')].sort(),
-      );
+      expect(set.microRanges.map((r) => r.code).sort()).toEqual([...MICROSTATES].sort());
     }
 
     const set = prepared.base;

@@ -1,17 +1,29 @@
-// The share card: a flat 1080x1350 poster of the finished globe. The globe is drawn
-// by a second offscreen renderer (the live canvas is never touched) and the planted
-// flags are painted from the same toothpick rasters the DOM pins use.
+// The share card: a flat 1080x1350 poster of the finished run. Regions use a globe
+// drawn by a second offscreen renderer; World uses a flat atlas so all 197 flags fit.
+// The live canvas is never touched and the flags come from the same toothpick rasters
+// the DOM pins use.
 import { formatTime } from '../game/run';
 import { PIN } from '../globe/pins';
 import { REGION_CARD, REGION_LABEL } from '../regions';
 import type { Region } from '../regions';
-import type { Level, LonLat, View } from '../types';
+import type { Country, Level, LonLat, View } from '../types';
 
 export const CARD = {
   width: 1080,
   height: 1350,
   globeHeight: 1000,
 };
+// The World card is a flat atlas, not a globe: every one of the 197 flags has to fit.
+// The map is a plate carree drawn into this band; the vertical stretch fills the card.
+export const WORLD_MAP = {
+  x: 0,
+  y: 100,
+  width: CARD.width,
+  height: 760,
+  cloth: 12, // flag cloth height on the flat map
+  pinHeight: 28, // the pin above its tip, so flags never leave the map band
+  gap: 18, // nearest two flag tips may be
+} as const;
 export const INSET = {
   max: 4,
   diameter: 168,
@@ -52,6 +64,73 @@ export function insetCentres(count: number): { x: number; y: number }[] {
   return Array.from({ length: n }, (_, i) => ({ x: first + i * step, y: INSET.y }));
 }
 
+/** World needs the flat atlas; every other region keeps the globe card. */
+export function worldCardMode(region: Region): 'flat' | 'globe' {
+  return region === 'world' ? 'flat' : 'globe';
+}
+
+/** Plate carree into the flat-map band; the texture is stretched by the same amount. */
+export function flatProject(p: LonLat): { x: number; y: number } {
+  return {
+    x: WORLD_MAP.x + ((p[0] + 180) / 360) * WORLD_MAP.width,
+    y: WORLD_MAP.y + ((90 - p[1]) / 180) * WORLD_MAP.height,
+  };
+}
+
+/**
+ * Places every flag on the flat map without hiding any: the exact spot when it is
+ * free, otherwise the nearest free slot on a deterministic grid. Returns the same
+ * order as the input so the card can draw the leader lines.
+ */
+export function layoutWorldMarks<T extends { x: number; y: number }>(
+  marks: T[],
+): (T & { x: number; y: number })[] {
+  const minX = WORLD_MAP.x + 4;
+  const maxX = WORLD_MAP.x + WORLD_MAP.width - 4;
+  const minY = WORLD_MAP.y + WORLD_MAP.pinHeight;
+  const maxY = WORLD_MAP.y + WORLD_MAP.height - 4;
+  const gap = WORLD_MAP.gap;
+  const stepX = gap;
+  const stepY = gap * 1.55;
+  const placed: { x: number; y: number }[] = [];
+  const out = new Array<T & { x: number; y: number }>(marks.length);
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+  const free = (x: number, y: number): boolean =>
+    placed.every((p) => Math.hypot(p.x - x, p.y - y) >= gap);
+
+  // Place the marks in reading order so a dense cluster fills predictably, then put
+  // the results back in the caller's order.
+  const order = marks
+    .map((_, i) => i)
+    .sort((a, b) => marks[a].y - marks[b].y || marks[a].x - marks[b].x);
+  for (const index of order) {
+    const mark = marks[index];
+    const x0 = clamp(mark.x, minX, maxX);
+    const y0 = clamp(mark.y, minY, maxY);
+    let x = x0;
+    let y = y0;
+    if (!free(x, y)) {
+      let found = false;
+      for (let r = 1; r <= 80 && !found; r++) {
+        for (let dy = -r; dy <= r && !found; dy++)
+          for (let dx = -r; dx <= r && !found; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const cx = x0 + dx * stepX;
+            const cy = y0 + dy * stepY;
+            if (cx < minX || cx > maxX || cy < minY || cy > maxY) continue;
+            if (!free(cx, cy)) continue;
+            x = cx;
+            y = cy;
+            found = true;
+          }
+      }
+    }
+    placed.push({ x, y });
+    out[index] = { ...mark, x, y };
+  }
+  return out;
+}
+
 type CardGlobe = {
   renderCard(
     width: number,
@@ -77,11 +156,20 @@ function image(url: string): Promise<HTMLImageElement> {
   return done;
 }
 
+type CardText = {
+  totalMs: number;
+  level: Level;
+  region: Region;
+  misses: number;
+  seed: string;
+};
+
 export async function buildCard(opts: {
   globe: CardGlobe;
   marks: { code: string; at: LonLat }[];
   pinImage(code: string): Promise<string>;
   name(code: string): string;
+  countries?: Country[]; // all land, for the flat World map
   totalMs: number;
   level: Level;
   region: Region;
@@ -96,46 +184,63 @@ export async function buildCard(opts: {
     document.fonts.load(`500 36px Figtree`),
   ]);
 
-  const { canvas: globeCanvas, project } = opts.globe.renderCard(
-    CARD.width,
-    CARD.globeHeight,
-    REGION_CARD[opts.region],
-  );
   const card = document.createElement('canvas');
   card.width = CARD.width;
   card.height = CARD.height;
   const x = card.getContext('2d')!;
   x.fillStyle = SPACE;
   x.fillRect(0, 0, card.width, card.height);
-  x.drawImage(globeCanvas, 0, 0, CARD.width, CARD.globeHeight);
-  // Fade the globe's lower edge into the flat space band so the image has no hard cut.
-  const fade = x.createLinearGradient(0, CARD.globeHeight - 130, 0, CARD.globeHeight);
-  fade.addColorStop(0, 'rgba(2, 4, 10, 0)');
-  fade.addColorStop(1, SPACE);
-  x.fillStyle = fade;
-  x.fillRect(0, CARD.globeHeight - 130, CARD.width, 130);
 
-  const scale = CLOTH_PX / PIN.clothHeight;
-  const placed = await Promise.all(
-    opts.marks.map(async (mark) => {
-      const { x: px, y: py, visible } = project(mark.at);
-      const img = await image(await opts.pinImage(mark.code));
-      return { mark, img, x: px, y: py, visible };
-    }),
-  );
-  const { inside, outside } = partitionMarks(placed);
+  if (worldCardMode(opts.region) === 'flat' && opts.countries?.length) {
+    await drawFlatWorld(x, opts);
+  } else {
+    const { canvas: globeCanvas, project } = opts.globe.renderCard(
+      CARD.width,
+      CARD.globeHeight,
+      REGION_CARD[opts.region],
+    );
+    x.drawImage(globeCanvas, 0, 0, CARD.width, CARD.globeHeight);
+    // Fade the globe's lower edge into the flat space band so the image has no hard cut.
+    const fade = x.createLinearGradient(0, CARD.globeHeight - 130, 0, CARD.globeHeight);
+    fade.addColorStop(0, 'rgba(2, 4, 10, 0)');
+    fade.addColorStop(1, SPACE);
+    x.fillStyle = fade;
+    x.fillRect(0, CARD.globeHeight - 130, CARD.width, 130);
 
-  // Far-away flags get their own little planet, drawn first so a European flag can
-  // never be covered by an inset.
-  drawInsets(x, opts.globe, outside, opts.name);
-  for (const pin of inside) {
-    const h = PIN.height * scale;
-    const w = h * (pin.img.naturalWidth / pin.img.naturalHeight);
-    x.drawImage(pin.img, pin.x - PIN.tipX * scale, pin.y - h, w, h);
+    const scale = CLOTH_PX / PIN.clothHeight;
+    const placed = await Promise.all(
+      opts.marks.map(async (mark) => {
+        const { x: px, y: py, visible } = project(mark.at);
+        const img = await image(await opts.pinImage(mark.code));
+        return { mark, img, x: px, y: py, visible };
+      }),
+    );
+    const { inside, outside } = partitionMarks(placed);
+
+    // Far-away flags get their own little planet, drawn first so a European flag can
+    // never be covered by an inset.
+    drawInsets(x, opts.globe, outside, opts.name);
+    for (const pin of inside) {
+      const h = PIN.height * scale;
+      const w = h * (pin.img.naturalWidth / pin.img.naturalHeight);
+      x.drawImage(pin.img, pin.x - PIN.tipX * scale, pin.y - h, w, h);
+    }
   }
 
+  drawCardText(x, opts);
+
+  return new Promise<Blob>((resolve, reject) => {
+    card.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('share card: PNG failed'))),
+      'image/png',
+    );
+  });
+}
+
+function drawCardText(x: CanvasRenderingContext2D, opts: CardText): void {
   x.fillStyle = CREAM;
   x.textBaseline = 'alphabetic';
+  x.textAlign = 'left';
   x.font = '800 64px Fraunces';
   x.fillText('Terrapin', 64, 1075);
   x.font = '800 140px Fraunces';
@@ -154,13 +259,81 @@ export async function buildCard(opts: {
   x.font = '500 24px Figtree';
   x.fillText(`seed ${opts.seed}`, 64, 1320, CARD.width - 128);
   x.globalAlpha = 1;
+}
 
-  return new Promise<Blob>((resolve, reject) => {
-    card.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('share card: PNG failed'))),
-      'image/png',
-    );
+// The World card: the same atlas terrain flattened, with all 197 flags planted small
+// enough to fit. No insets: every flag is on the map.
+async function drawFlatWorld(
+  x: CanvasRenderingContext2D,
+  opts: {
+    marks: { code: string; at: LonLat }[];
+    pinImage(code: string): Promise<string>;
+    countries?: Country[];
+  },
+): Promise<void> {
+  const [ocean, land] = await Promise.all([
+    image(new URL('textures/ocean.jpg', document.baseURI).href),
+    image(new URL('textures/land.jpg', document.baseURI).href),
+  ]);
+  const countries = opts.countries ?? [];
+  const shapes = countries.map((c) => {
+    const path = new Path2D();
+    for (const poly of c.polygons)
+      for (const ring of poly) {
+        ring.forEach(([lon, lat], i) => {
+          const p = flatProject([lon, lat]);
+          if (i === 0) path.moveTo(p.x, p.y);
+          else path.lineTo(p.x, p.y);
+        });
+        path.closePath();
+      }
+    return { country: c, path };
   });
+
+  x.save();
+  x.beginPath();
+  x.rect(WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
+  x.clip();
+  x.drawImage(ocean, WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
+  for (const { country, path } of shapes) {
+    x.save();
+    x.clip(path, 'evenodd');
+    x.drawImage(land, WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
+    if (!country.playable) {
+      x.fillStyle = 'rgba(78, 84, 82, 0.55)';
+      x.fillRect(WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
+    }
+    x.restore();
+  }
+  x.strokeStyle = 'rgba(92, 69, 41, 0.75)';
+  x.lineWidth = 0.8;
+  for (const { path } of shapes) x.stroke(path);
+  x.restore();
+
+  x.strokeStyle = 'rgba(246, 234, 208, 0.22)';
+  x.lineWidth = 1;
+  x.strokeRect(WORLD_MAP.x + 0.5, WORLD_MAP.y + 0.5, WORLD_MAP.width - 1, WORLD_MAP.height - 1);
+
+  const projected = opts.marks.map((mark) => ({ ...mark, ...flatProject(mark.at) }));
+  const placed = layoutWorldMarks(projected);
+  const scale = WORLD_MAP.cloth / PIN.clothHeight;
+  const h = PIN.height * scale;
+  const pins = await Promise.all(
+    placed.map(async (mark) => ({ mark, img: await image(await opts.pinImage(mark.code)) })),
+  );
+  for (const { mark, img } of pins) {
+    const anchor = flatProject(mark.at);
+    if (Math.hypot(anchor.x - mark.x, anchor.y - mark.y) > 4) {
+      x.strokeStyle = 'rgba(246, 234, 208, 0.22)';
+      x.lineWidth = 0.8;
+      x.beginPath();
+      x.moveTo(anchor.x, anchor.y);
+      x.lineTo(mark.x, mark.y - h * 0.35);
+      x.stroke();
+    }
+    const w = h * (img.naturalWidth / img.naturalHeight);
+    x.drawImage(img, mark.x - PIN.tipX * scale, mark.y - h, w, h);
+  }
 }
 
 function drawInsets(

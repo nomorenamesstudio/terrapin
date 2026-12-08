@@ -5,10 +5,10 @@ import type { Country, LonLat, Polygon, WorldData } from '../types';
 type MultiPolygon = { type: 'MultiPolygon'; coordinates: Polygon[] };
 
 /**
- * The active world set: with `enlarged`, the variant countries (the six microstates,
- * plus hosts whose true-size holes are stale under the bigger shapes) replace the same
- * codes. Drawing and hit testing must both be fed the result of this one function,
- * so what is drawn is always what is judged.
+ * The active world set: with `enlarged`, the variant countries (the measured small
+ * states, plus hosts whose true-size holes are stale under the bigger shapes) replace
+ * the same codes. Drawing and hit testing must both be fed the result of this one
+ * function, so what is drawn is always what is judged.
  */
 export function activeWorld(data: WorldData, enlarged: boolean): { countries: Country[] } {
   if (!enlarged) return { countries: data.countries };

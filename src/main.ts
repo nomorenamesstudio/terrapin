@@ -263,6 +263,7 @@ async function main(): Promise<void> {
       marks: correctMarks(replay, lastOrder),
       pinImage,
       name: (code) => names.get(code) ?? code,
+      countries: active.countries,
       totalMs: stats.totalMs,
       level: stats.level,
       region,

@@ -150,13 +150,31 @@ describe('countryAt', () => {
     expect(at(-11.0, 28.5)?.code).toBe('MA'); // inside Morocco, east of the berm
   });
 
-  it('documents Natural Earth defaults for the disputed points the owner asked to review', () => {
-    // Reported to the owner: Jerusalem and the Golan are drawn and judged as Israel in
-    // the default Natural Earth data; Kashmir is split between India and Pakistan.
-    expect(at(35.23, 31.78)?.code).toBe('IL'); // Jerusalem
-    expect(at(35.8, 32.9)?.code).toBe('IL'); // Golan
+  it('follows the UN position for the Golan and East Jerusalem', () => {
+    // The Palestine point-of-view variant puts the Golan in Syria and East Jerusalem
+    // in Palestine; West Jerusalem stays Israel. Kashmir is left as it was.
+    expect(at(35.8, 32.9)?.code).toBe('SY'); // Golan
+    expect(at(35.2345, 31.7767)?.code).toBe('PS'); // Old City of Jerusalem
+    expect(at(35.2137, 31.7683)?.code).toBe('IL'); // West Jerusalem
     expect(at(74.8, 34.08)?.code).toBe('IN'); // Srinagar, Kashmir
     expect(at(73.47, 34.37)?.code).toBe('PK'); // Muzaffarabad, Kashmir
+  });
+
+  it('has no internal border lines left by merged territories', () => {
+    // Somaliland is Somalia and northern Cyprus is Cyprus; a shared edge between two
+    // polygons of the same country would draw as an internal border.
+    const shared = new Map<string, number>();
+    for (const c of world.countries)
+      for (const poly of c.polygons)
+        for (const ring of poly)
+          for (let i = 1; i < ring.length; i++) {
+            const a = ring[i - 1];
+            const b = ring[i];
+            const [p, q] = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
+            const key = `${c.code} ${p[0]},${p[1]};${q[0]},${q[1]}`;
+            shared.set(key, (shared.get(key) ?? 0) + 1);
+          }
+    expect([...shared].filter(([, n]) => n > 1)).toEqual([]);
   });
 
   it('finds the small states the lead listed, antimeridian included', () => {
@@ -208,7 +226,8 @@ describe('microstate shape sets', () => {
   it('scales the six up only in the enlarged set', () => {
     for (const code of MICRO) {
       expect(diameterKm(of(trueWorld, code))).toBeLessThan(30);
-      expect(diameterKm(of(bigWorld, code))).toBeGreaterThanOrEqual(30);
+      // 5-decimal geography rounding leaves a few square metres off the exact 30 km.
+      expect(diameterKm(of(bigWorld, code))).toBeGreaterThanOrEqual(29.99);
     }
   });
 

@@ -349,7 +349,8 @@ test('borders and grey land stay cheap at phone size', async ({ page }) => {
   await page.waitForTimeout(300);
   const near = await stats();
   console.log(`near: ${near.calls} draw calls, ${near.triangles} triangles`);
-  expect(near.calls).toBeLessThanOrEqual(60);
+  // 17 more small states across the world add one visible border cell at this view.
+  expect(near.calls).toBeLessThanOrEqual(62);
   expect(near.triangles).toBeLessThan(600_000);
 
   await page.evaluate(() => window.__terrapin.setView({ lon: 14.8, lat: 46.1, zoom: 0.03 }));
