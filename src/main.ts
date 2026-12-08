@@ -8,11 +8,20 @@ import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
 import { loadBest, loadRegion, saveBest, saveRegion } from './game/storage';
+import {
+  loadGlobeStyle,
+  loadThemeChoice,
+  resolveTheme,
+  saveGlobeStyle,
+  saveThemeChoice,
+} from './settings';
+import type { GlobeStyle, ThemeChoice } from './settings';
 import type { Country, Level, View } from './types';
 import { REGION_CODES, REGION_LABEL, REGION_SET, REGION_START } from './regions';
 import type { Region } from './regions';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
+import { createSettingsScreen } from './ui/settings';
 import { buildCard } from './ui/share';
 import { createGlobe } from './globe/scene';
 import '@fontsource/fraunces/latin-800.css';
@@ -39,6 +48,19 @@ async function main(): Promise<void> {
   let started = 0;
 
   const globe = createGlobe(canvas, data, geometry);
+  // Theme and globe style are applied before the first rendered frame; the inline loader
+  // script already set the page's theme so there is no flash of the wrong one.
+  let themeChoice = loadThemeChoice();
+  let globeStyle = loadGlobeStyle();
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const applyTheme = (): void => {
+    const resolved = resolveTheme(themeChoice, systemDark.matches);
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.colorScheme = resolved;
+    globe.setTheme(resolved);
+  };
+  applyTheme();
+  globe.setGlobeStyle(globeStyle);
   // One source of truth for shapes: the same region set feeds drawing and judging.
   let codes = [...REGION_CODES[region]];
   let TOTAL = codes.length;
@@ -69,6 +91,28 @@ async function main(): Promise<void> {
     onChooseLevel: chooseLevel,
     onChooseRegion: chooseRegion,
     onStart: start,
+    onOpenSettings: openSettings,
+  });
+
+  function openSettings(): void {
+    settings.open();
+  }
+
+  const settings = createSettingsScreen({
+    theme: themeChoice,
+    style: globeStyle,
+    onTheme: (choice: ThemeChoice) => {
+      themeChoice = choice;
+      saveThemeChoice(choice);
+      applyTheme();
+      requestRender();
+    },
+    onStyle: (style: GlobeStyle) => {
+      globeStyle = style;
+      saveGlobeStyle(style);
+      globe.setGlobeStyle(style);
+      requestRender();
+    },
   });
 
   // The run that just ended: its replay feeds both playback and the share card.
@@ -133,6 +177,13 @@ async function main(): Promise<void> {
       pins.update();
     });
   };
+
+  // System theme follows the OS live; an explicit Light or Dark ignores it.
+  systemDark.addEventListener('change', () => {
+    if (themeChoice !== 'system') return;
+    applyTheme();
+    requestRender();
+  });
 
   let timer: ReturnType<typeof setInterval> | undefined;
   const tick = (): void => {
@@ -424,10 +475,18 @@ async function main(): Promise<void> {
       view: (): View => globe.getView(),
       snapshot: (): string => globe.snapshot(),
       stats: (): Record<string, unknown> => globe.stats(),
+      setStyle: (style: GlobeStyle): void => {
+        globeStyle = style;
+        saveGlobeStyle(style);
+        globe.setGlobeStyle(style);
+        requestRender();
+      },
       state: (): Record<string, unknown> => ({
         seed,
         level,
         region,
+        style: globeStyle,
+        theme: document.documentElement.dataset.theme,
         total: TOTAL,
         index: run ? run.index : -1,
         misses: run ? run.misses : 0,

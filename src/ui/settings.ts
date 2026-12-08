@@ -1,0 +1,176 @@
+// Settings: its own screen over the menu, opened by the cog. Theme and globe style are
+// pills; the map sources and the country/border rule are plain text. The studio credit
+// is shared with the start screen.
+import {
+  GLOBE_STYLES,
+  THEME_CHOICES,
+  type GlobeStyle,
+  type ThemeChoice,
+} from '../settings';
+import { createCredit } from './credit';
+import { icon } from './icons';
+
+const THEME_LABEL: Record<ThemeChoice, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+};
+const THEME_ICON: Record<ThemeChoice, 'system' | 'light' | 'dark'> = {
+  system: 'system',
+  light: 'light',
+  dark: 'dark',
+};
+const STYLE_LABEL: Record<GlobeStyle, string> = { atlas: 'Atlas', lowpoly: 'Low-poly' };
+const STYLE_ICON: Record<GlobeStyle, 'atlas' | 'lowpoly'> = { atlas: 'atlas', lowpoly: 'lowpoly' };
+const STYLE_HINT: Record<GlobeStyle, string> = {
+  atlas: 'Painted terrain, borders and coastlines.',
+  lowpoly: 'Flat faceted colours with soft light, like the loader.',
+};
+
+export function createSettingsScreen(opts: {
+  theme: ThemeChoice;
+  style: GlobeStyle;
+  onTheme(choice: ThemeChoice): void;
+  onStyle(style: GlobeStyle): void;
+}): { open(): void; close(): void } {
+  const el = document.createElement('div');
+  el.id = 'settings-screen';
+  el.hidden = true;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'settings-title');
+  el.innerHTML = `
+    <div class="settings-sheet">
+      <header class="settings-head">
+        <button id="btn-settings-back" class="back" type="button" aria-label="Back to start">${icon('back')}<span>Back</span></button>
+        <h1 id="settings-title">Settings</h1>
+      </header>
+      <section class="settings-group" aria-labelledby="settings-theme-label">
+        <h2 id="settings-theme-label">Theme</h2>
+        <div id="settings-theme" class="choices" role="group" aria-labelledby="settings-theme-label">
+          ${THEME_CHOICES.map(
+            (theme) =>
+              `<button type="button" data-theme="${theme}">${icon(THEME_ICON[theme])}<span>${THEME_LABEL[theme]}</span></button>`,
+          ).join('')}
+        </div>
+        <p class="settings-hint">System follows your device's light or dark setting.</p>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-style-label">
+        <h2 id="settings-style-label">Globe style</h2>
+        <div id="settings-style" class="choices" role="group" aria-labelledby="settings-style-label">
+          ${GLOBE_STYLES.map(
+            (style) =>
+              `<button type="button" data-style="${style}">${icon(STYLE_ICON[style])}<span>${STYLE_LABEL[style]}</span></button>`,
+          ).join('')}
+        </div>
+        <p id="settings-style-hint" class="settings-hint"></p>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-map-label">
+        <h2 id="settings-map-label">About the map</h2>
+        <p>197 countries: the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan. Borders follow the UN position.</p>
+        <ul class="sources">
+          <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
+          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean.</li>
+          <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
+          <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
+        </ul>
+        <h3>How the disputed places are drawn</h3>
+        <ul class="exceptions">
+          <li>Crimea is drawn as Ukraine.</li>
+          <li>The Golan Heights are drawn as Syria; East Jerusalem as Palestine and West Jerusalem as Israel.</li>
+          <li>Cyprus is drawn as the whole island; northern Cyprus is not separate.</li>
+          <li>Western Sahara is drawn as its own territory, not as part of Morocco.</li>
+          <li>Somaliland is drawn as part of Somalia.</li>
+          <li>Kosovo is drawn as its own country, an owner decision rather than the UN rule.</li>
+          <li>Kashmir is left as Natural Earth draws it.</li>
+        </ul>
+      </section>
+    </div>`;
+  document.body.append(el);
+  el.querySelector('.settings-sheet')!.append(createCredit('settings-credit'));
+
+  const themeGroup = el.querySelector<HTMLElement>('#settings-theme')!;
+  const styleGroup = el.querySelector<HTMLElement>('#settings-style')!;
+  const styleHint = el.querySelector<HTMLElement>('#settings-style-hint')!;
+  const back = el.querySelector<HTMLButtonElement>('#btn-settings-back')!;
+  const startScreen = document.querySelector<HTMLElement>('#start-screen');
+
+  const paint = (): void => {
+    for (const b of themeGroup.querySelectorAll<HTMLElement>('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.theme === opts.theme));
+    for (const b of styleGroup.querySelectorAll<HTMLElement>('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.style === opts.style));
+    styleHint.textContent = STYLE_HINT[opts.style];
+  };
+  paint();
+
+  themeGroup.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-theme]');
+    if (!btn) return;
+    opts.theme = btn.dataset.theme as ThemeChoice;
+    paint();
+    opts.onTheme(opts.theme);
+  });
+  styleGroup.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-style]');
+    if (!btn) return;
+    opts.style = btn.dataset.style as GlobeStyle;
+    paint();
+    opts.onStyle(opts.style);
+  });
+  back.addEventListener('click', () => close());
+  el.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  let previouslyFocused: HTMLElement | null = null;
+
+  const focusables = (): HTMLElement[] =>
+    [...el.querySelectorAll<HTMLElement>('button, a[href]')].filter(
+      (node) => !node.hasAttribute('disabled') && node.offsetParent !== null,
+    );
+
+  function close(): void {
+    if (el.hidden) return;
+    el.hidden = true;
+    if (startScreen) startScreen.inert = false;
+    (previouslyFocused ?? document.querySelector<HTMLElement>('#btn-settings'))?.focus();
+  }
+
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const list = focusables();
+    if (list.length === 0) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  // Escape must close even after a tap on a non-focusable part of the screen.
+  document.addEventListener('keydown', (e) => {
+    if (el.hidden || e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
+  });
+
+  return {
+    open(): void {
+      if (!el.hidden) return;
+      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      el.hidden = false;
+      if (startScreen) startScreen.inert = true;
+      paint();
+      back.focus();
+    },
+    close,
+  };
+}

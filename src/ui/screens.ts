@@ -5,6 +5,7 @@ import { REGION_CODES, REGION_LABEL, REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
 import { icon } from './icons';
+import { createCredit } from './credit';
 import { downloadBlob } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
@@ -22,6 +23,7 @@ export function createStartScreen(opts: {
   onChooseLevel(level: Level): void;
   onChooseRegion(region: Region): void;
   onStart(): void;
+  onOpenSettings(): void;
 }): { show(): void; hide(): void } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const el = document.createElement('div');
@@ -31,6 +33,7 @@ export function createStartScreen(opts: {
   el.setAttribute('aria-labelledby', 'start-title');
   el.innerHTML = `
     <div class="veil"></div>
+    <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
       <div id="start-regions" role="group" aria-label="Region">
@@ -50,6 +53,7 @@ export function createStartScreen(opts: {
       <p id="start-foot"></p>
     </div>`;
   app.append(el);
+  el.querySelector('.sheet')!.append(createCredit('start-credit'));
 
   let currentRegion = opts.region;
   let currentLevel = opts.level;
@@ -89,6 +93,9 @@ export function createStartScreen(opts: {
   });
   el.querySelector<HTMLButtonElement>('#btn-start')!.addEventListener('click', () => {
     opts.onStart();
+  });
+  el.querySelector<HTMLButtonElement>('#btn-settings')!.addEventListener('click', () => {
+    opts.onOpenSettings();
   });
 
   return {

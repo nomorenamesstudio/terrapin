@@ -14,12 +14,20 @@ import { MICROSTATES } from '../types';
 import { applyPlayable } from './prepare';
 import type { BorderData, LandSetData, MeshData, PlayRange, PreparedGeometry } from './prepare';
 import type { Country, LonLat, View, WorldData } from '../types';
+import type { GlobeStyle, ResolvedTheme } from '../settings';
 
-const SPACE = '#02040a';
+const DARK_SKY = '#02040a';
+const LIGHT_SKY = '#dcecf3';
+const LIGHT_HORIZON = '#f6ead0';
+const BORDER = '#5c4529';
+const BORDER_LIGHT = '#47331f';
+// Low-poly palette follows the loader's faceted globe.
+const LOW_SEA = '#42a0cc';
+const LOW_LAND = '#70be60';
+const LOW_GREY = '#6b756e';
+const BORDER_WIDTH_PX = 1.5;
 const OCEAN_TEX = './textures/ocean.jpg';
 const LAND_TEX = './textures/land.jpg';
-const BORDER = '#5c4529';
-const BORDER_WIDTH_PX = 1.5;
 // Drawn-border detail by zoom: the tolerance is picked to keep the polyline's
 // drawn segments a couple of pixels long, so the fat line never turns into beads.
 // Below the last band the exact judged rings are drawn from 10 degree detail cells,
@@ -51,6 +59,8 @@ export function createGlobe(
   setMicrostatesEnlarged(b: boolean): void;
   setPlayable(codes: ReadonlySet<string>): void;
   setStartView(v: View): void;
+  setTheme(theme: ResolvedTheme): void;
+  setGlobeStyle(style: GlobeStyle): void;
   fillCountry(code: string): void;
   reset(): void;
   render(): void;
@@ -88,11 +98,21 @@ export function createGlobe(
   borderMaterial.resolution.set(1, 1);
 
   const scene = new THREE.Scene();
-  // The starry sky is the scene background (equirectangular canvas), not a sphere:
-  // a background never fights the depth range, so the tight near/far planes below
-  // cannot clip it away.
-  const stars = starTexture();
-  scene.background = stars;
+  // Dark is space; Light is a pale sky with no stars. Both are scene backgrounds (an
+  // equirectangular canvas), not a sphere, so the tight depth range cannot clip them.
+  const skies: Record<ResolvedTheme, THREE.Texture> = {
+    dark: skyTexture('dark'),
+    light: skyTexture('light'),
+  };
+  let theme: ResolvedTheme = 'dark';
+  let globeStyle: GlobeStyle = 'atlas';
+  scene.background = skies.dark;
+
+  // Soft per-facet light for the low-poly style. Basic (Atlas) materials ignore lights.
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+  sun.position.set(-1.6, 1.3, 1.8);
+  scene.add(sun);
 
   // Depth span is set per frame from the zoom (near/far hug the visible surface),
   // which keeps land-over-ocean precise at the limb without a log depth buffer.
@@ -192,13 +212,20 @@ export function createGlobe(
   glow.renderOrder = -1;
   scene.add(glow);
 
-  // Ocean just under the land so the two never fight for depth.
-  scene.add(
-    new THREE.Mesh(
-      oceanGeometry(0.999),
-      new THREE.MeshBasicMaterial({ map: oceanTexture }),
-    ),
-  );
+  // Ocean just under the land so the two never fight for depth. Atlas is the painted
+  // sphere; Low-poly is a faceted icosphere (fewer triangles than the atlas sphere).
+  const atlasOceanMaterial = new THREE.MeshBasicMaterial({ map: oceanTexture });
+  const atlasLandMaterial = landMaterial(landTexture);
+  const lowOceanMaterial = new THREE.MeshPhongMaterial({
+    color: LOW_SEA,
+    flatShading: true,
+    shininess: 0,
+    specular: 0x000000,
+  });
+  const lowLandMaterial = lowPolyLandMaterial();
+  const atlasOcean = new THREE.Mesh(oceanGeometry(0.999), atlasOceanMaterial);
+  const lowOcean = new THREE.Mesh(new THREE.IcosahedronGeometry(0.999, 4), lowOceanMaterial);
+  scene.add(atlasOcean, lowOcean);
 
   // One merged land mesh (and one merged microstate mesh) per shape set: the whole
   // world draws in one call. Borders are fat lines: one merged geometry per zoom band
@@ -229,13 +256,13 @@ export function createGlobe(
     scene.add(line);
     return line;
   };
-  const meshFrom = (m: MeshData): THREE.Mesh => {
+  const meshFrom = (m: MeshData, material: THREE.Material): THREE.Mesh => {
     const buf = new THREE.BufferGeometry();
     buf.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
     buf.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
     buf.setAttribute('play', new THREE.BufferAttribute(m.play, 1));
     buf.setIndex(new THREE.BufferAttribute(m.indices, 1));
-    return new THREE.Mesh(buf, landMaterial(landTexture));
+    return new THREE.Mesh(buf, material);
   };
   const borderObjects = (
     data: BorderData,
@@ -249,8 +276,8 @@ export function createGlobe(
     renderOrder,
   });
   const buildSet = (set: LandSetData): LandSet => {
-    const land = meshFrom(set.land);
-    const landMicro = meshFrom(set.micro);
+    const land = meshFrom(set.land, atlasLandMaterial);
+    const landMicro = meshFrom(set.micro, atlasLandMaterial);
     landMicro.scale.setScalar(MICRO_LIFT);
     scene.add(land, landMicro);
     return {
@@ -318,11 +345,36 @@ export function createGlobe(
   let lastW = 0;
   let lastH = 0;
 
+  // One place decides the surface look, so a third style only adds materials here.
+  // Shapes, borders, fills and hit testing are shared by every style.
+  const applyAppearance = (): void => {
+    const low = globeStyle === 'lowpoly';
+    for (const set of [baseSet, variantSet]) {
+      if (!set) continue;
+      for (const mesh of [set.land, set.micro]) {
+        if (low && !mesh.geometry.getAttribute('normal')) mesh.geometry.computeVertexNormals();
+        mesh.material = low ? lowLandMaterial : atlasLandMaterial;
+      }
+    }
+    atlasOcean.visible = !low;
+    lowOcean.visible = low;
+    const bright = theme === 'light' ? 1.12 : 1;
+    atlasOceanMaterial.color.setScalar(bright);
+    atlasLandMaterial.color.setScalar(bright);
+    lowOceanMaterial.color.set(LOW_SEA).multiplyScalar(bright);
+    lowLandMaterial.color.setScalar(bright);
+    borderMaterial.color.set(theme === 'light' ? BORDER_LIGHT : BORDER);
+    scene.background = theme === 'light' ? skies.light : skies.dark;
+    glow.material.opacity = theme === 'light' ? 0.35 : 1;
+    dirty = true;
+  };
+
   const applyView = (): void => {
     placeCamera(camera, view);
   };
 
   applySet();
+  applyAppearance();
 
   return {
     setView(v: View): void {
@@ -367,6 +419,14 @@ export function createGlobe(
         borderBand = band;
         applyVisibility();
       } else dirty = true;
+    },
+    setTheme(next: ResolvedTheme): void {
+      theme = next;
+      applyAppearance();
+    },
+    setGlobeStyle(next: GlobeStyle): void {
+      globeStyle = next;
+      applyAppearance();
     },
     fillCountry(code: string): void {
       const country = activeCountry(code);
@@ -419,7 +479,7 @@ export function createGlobe(
     // 4k maps is a multi-hundred-ms main-thread task on a throttled phone.
     ready: (async () => {
       await Promise.all(loads);
-      for (const texture of [stars, glowTex, landTexture, oceanTexture]) {
+      for (const texture of [skies.dark, skies.light, glowTex, landTexture, oceanTexture]) {
         if (texture.image) renderer.initTexture(texture);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
@@ -443,6 +503,12 @@ export function createGlobe(
       cardRenderer.setSize(width, height, false);
       cardCamera.aspect = width / height;
       placeCamera(cardCamera, v);
+      // The share card is always the dark Atlas poster, whatever the player chose.
+      const previousStyle = globeStyle;
+      const previousTheme = theme;
+      globeStyle = 'atlas';
+      theme = 'dark';
+      applyAppearance();
       // The border band is a whole-scene choice; switch it for this one offscreen
       // frame and put it back before yielding, so the live view never changes.
       const band = bandFor(v.zoom);
@@ -459,6 +525,9 @@ export function createGlobe(
         borderBand = previousBand;
         applyVisibility();
       }
+      globeStyle = previousStyle;
+      theme = previousTheme;
+      applyAppearance();
       return {
         canvas: cardCanvas,
         project: (p: LonLat) => projectWith(cardCamera, width, height, p),
@@ -530,26 +599,67 @@ function landMaterial(texture: THREE.Texture): THREE.MeshBasicMaterial {
   return material;
 }
 
-// Seeded stars as an equirectangular scene background, as in the mockup.
-function starTexture(): THREE.Texture {
+// Seeded stars as an equirectangular scene background, as in the mockup. Light is the
+// same sky without them: a pale gradient instead of space.
+function skyTexture(theme: ResolvedTheme): THREE.Texture {
   const w = 2048;
   const h = 1024;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const x = c.getContext('2d')!;
-  x.fillStyle = SPACE;
-  x.fillRect(0, 0, w, h);
-  let s = 7;
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 420; i++) {
-    x.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.7})`;
-    x.fillRect(rnd() * w, rnd() * h, rnd() < 0.04 ? 2 : 1, 1);
+  if (theme === 'dark') {
+    x.fillStyle = DARK_SKY;
+    x.fillRect(0, 0, w, h);
+    let s = 7;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 420; i++) {
+      x.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.7})`;
+      x.fillRect(rnd() * w, rnd() * h, rnd() < 0.04 ? 2 : 1, 1);
+    }
+  } else {
+    const sky = x.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, LIGHT_SKY);
+    sky.addColorStop(0.72, '#e7f0ee');
+    sky.addColorStop(1, LIGHT_HORIZON);
+    x.fillStyle = sky;
+    x.fillRect(0, 0, w, h);
   }
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.mapping = THREE.EquirectangularReflectionMapping;
   return texture;
+}
+
+// Flat facets with one soft light: a Phong material so the lighting is per fragment.
+// The same `play` flag that greys non-playable vertices in Atlas greys them here.
+function lowPolyLandMaterial(): THREE.MeshPhongMaterial {
+  const material = new THREE.MeshPhongMaterial({
+    color: 0xffffff,
+    flatShading: true,
+    shininess: 0,
+    specular: 0x000000,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.lowLand = { value: new THREE.Color(LOW_LAND) };
+    shader.uniforms.lowGrey = { value: new THREE.Color(LOW_GREY) };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float play;\nvarying float vPlay;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlay = play;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vPlay;\nuniform vec3 lowLand;\nuniform vec3 lowGrey;',
+      )
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.rgb *= mix(lowGrey, lowLand, step(0.5, vPlay));',
+      );
+  };
+  return material;
 }
 
 // The warm rim: a radial halo painted once onto a sprite texture.

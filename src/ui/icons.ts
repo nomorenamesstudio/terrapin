@@ -7,10 +7,48 @@ import stop from '@phosphor-icons/core/assets/bold/stop-bold.svg?raw';
 import easy from '@phosphor-icons/core/assets/bold/smiley-bold.svg?raw';
 import medium from '@phosphor-icons/core/assets/bold/smiley-melting-bold.svg?raw';
 import hard from '@phosphor-icons/core/assets/bold/smiley-x-eyes-bold.svg?raw';
+import settings from '@phosphor-icons/core/assets/bold/gear-six-bold.svg?raw';
+import back from '@phosphor-icons/core/assets/bold/arrow-left-bold.svg?raw';
+import system from '@phosphor-icons/core/assets/bold/desktop-bold.svg?raw';
+import light from '@phosphor-icons/core/assets/bold/sun-bold.svg?raw';
+import dark from '@phosphor-icons/core/assets/bold/moon-bold.svg?raw';
+import atlas from '@phosphor-icons/core/assets/bold/globe-bold.svg?raw';
+import lowpoly from '@phosphor-icons/core/assets/bold/polygon-bold.svg?raw';
 
-export type IconName = 'play' | 'again' | 'share' | 'replay' | 'stop' | 'easy' | 'medium' | 'hard';
+export type IconName =
+  | 'play'
+  | 'again'
+  | 'share'
+  | 'replay'
+  | 'stop'
+  | 'easy'
+  | 'medium'
+  | 'hard'
+  | 'settings'
+  | 'back'
+  | 'system'
+  | 'light'
+  | 'dark'
+  | 'atlas'
+  | 'lowpoly';
 
-const SVGS: Record<IconName, string> = { play, again, share, replay, stop, easy, medium, hard };
+const SVGS: Record<IconName, string> = {
+  play,
+  again,
+  share,
+  replay,
+  stop,
+  easy,
+  medium,
+  hard,
+  settings,
+  back,
+  system,
+  light,
+  dark,
+  atlas,
+  lowpoly,
+};
 
 /** The SVG source with the shared class; static, never user data. */
 export function icon(name: IconName): string {
