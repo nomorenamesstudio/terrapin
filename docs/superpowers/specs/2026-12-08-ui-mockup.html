@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Terrapin UI</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;800&family=Barlow+Semi+Condensed:wght@500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{position:fixed;inset:0;background:#02040a;color:#fff;font-variant-numeric:tabular-nums;font-family:Figtree,sans-serif}
+#bg{position:fixed;inset:0;background:url(bg.jpg) center/cover no-repeat}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.view{position:absolute;inset:0;display:none;pointer-events:none}
+.view>*{pointer-events:auto}
+.view.on{display:block}
+.top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 12px)}
+.bottom{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px)}
+.veil{position:absolute;inset:0;background:#02040ac4}
+.sheet{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px);top:0;display:flex;flex-direction:column;justify-content:center;padding:0 28px;gap:20px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#nav{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 8px);display:flex;justify-content:center;gap:6px;z-index:9;font-size:13px}
+#nav button{background:#fff;color:#000;border-radius:6px;padding:8px 12px;min-width:44px;opacity:.55}
+#nav button[aria-pressed=true]{opacity:1;outline:2px solid #ffb020}
+#nav span{width:10px}
+.name{position:absolute;left:0;right:0;top:calc(50% - 168px);text-align:center}
+
+/* 1 Bare: no boxes at all, type floats on the globe */
+.s1 .time{font-size:52px;font-weight:800;text-align:center;letter-spacing:-.03em;text-shadow:0 2px 12px #000}
+.s1 .count{text-align:center;font-size:15px;font-weight:600;opacity:.85;text-shadow:0 1px 6px #000}
+.s1 .name{font-size:22px;font-weight:800;text-shadow:0 0 4px #000,0 0 12px #000}
+.s1 .icon{position:absolute;left:12px;bottom:0;width:44px;height:44px;border-radius:50%;background:#0008;display:grid;place-items:center}
+.s1 h1{font-size:54px;font-weight:800;letter-spacing:-.04em;text-align:center}
+.s1 .levels{display:flex;justify-content:center;gap:28px;font-size:18px;font-weight:600}
+.s1 .levels button{padding:10px 0;opacity:.6;border-bottom:3px solid transparent}
+.s1 .levels button.sel{opacity:1;border-color:#ffb020}
+.s1 .go{align-self:center;background:#ffb020;color:#1a1000;font-weight:800;font-size:19px;border-radius:30px;padding:14px 54px}
+.s1 p{text-align:center;opacity:.75;font-size:14px}
+.s1 .big{font-size:76px;font-weight:800;text-align:center;letter-spacing:-.04em}
+.s1 .row{display:flex;justify-content:space-between;font-size:16px;padding:6px 40px;opacity:.9}
+.s1 .quiet{align-self:center;opacity:.8;font-weight:600;padding:12px}
+
+/* 2 Scoreboard: one solid strip at the bottom, top stays clean for video */
+.s2{font-family:'Barlow Semi Condensed',sans-serif}
+.s2 .strip{position:absolute;left:12px;right:12px;bottom:0;height:68px;background:#0c1018ee;border-radius:14px;display:grid;grid-template-columns:56px 1fr 74px;align-items:center;text-align:center}
+.s2 .strip .time{font-size:44px;font-weight:700}
+.s2 .strip .count{font-size:22px;font-weight:600;line-height:1}
+.s2 .strip small{display:block;font-size:12px;opacity:.65;font-weight:500}
+.s2 .strip button{height:100%;display:grid;place-items:center}
+.s2 .bar{position:absolute;left:12px;right:12px;bottom:76px;height:4px;border-radius:2px;background:#ffffff33}
+.s2 .bar i{display:block;width:26%;height:100%;background:#ffb020;border-radius:2px}
+.s2 .name{font-size:26px;font-weight:700;text-shadow:0 0 4px #000,0 0 10px #000}
+.s2 .card{margin:0 -12px;background:#0c1018f2;border-radius:18px;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+.s2 h1{font-size:42px;font-weight:700}
+.s2 .levels{display:grid;grid-template-columns:1fr 1fr 1fr;background:#ffffff14;border-radius:10px;padding:3px;font-size:18px;font-weight:600}
+.s2 .levels button{padding:10px;border-radius:8px}
+.s2 .levels button.sel{background:#fff;color:#000}
+.s2 .go{background:#ffb020;color:#1a1000;font-weight:700;font-size:22px;border-radius:10px;padding:13px}
+.s2 p{opacity:.7;font-size:15px}
+.s2 .big{font-size:72px;font-weight:700;line-height:1}
+.s2 .row{display:flex;justify-content:space-between;font-size:19px;border-top:1px solid #ffffff22;padding-top:8px}
+.s2 .quiet{font-weight:600;font-size:18px;padding:8px}
+
+/* 3 Field guide: atlas character, cream type, thin rules, no boxes */
+.s3{font-family:Fraunces,serif;color:#f6ead0}
+.s3 .top{display:flex;justify-content:space-between;align-items:baseline;padding:0 20px;text-shadow:0 1px 8px #000}
+.s3 .time{font-size:36px;font-weight:600}
+.s3 .count{font-size:18px;font-weight:600}
+.s3 .name{font-size:24px;font-weight:600;font-style:italic;text-shadow:0 0 4px #000,0 0 12px #000}
+.s3 .icon{position:absolute;right:12px;bottom:0;width:44px;height:44px;display:grid;place-items:center;border:1px solid #f6ead066;border-radius:50%;background:#02040a99}
+.s3 h1{font-size:56px;font-weight:800;text-align:center}
+.s3 .levels{display:flex;flex-direction:column;border-top:1px solid #f6ead055;font-size:22px;font-weight:600}
+.s3 .levels button{display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid #f6ead055}
+.s3 .levels button small{font:500 14px Figtree,sans-serif;opacity:.7}
+.s3 .levels button.sel{color:#ff8a65}
+.s3 .go{align-self:center;border:1.5px solid #f6ead0;font-weight:800;font-size:21px;border-radius:30px;padding:11px 48px}
+.s3 p{text-align:center;font:500 14px Figtree,sans-serif;opacity:.75}
+.s3 .big{font-size:72px;font-weight:800;text-align:center}
+.s3 .row{display:flex;justify-content:space-between;font-size:18px;border-bottom:1px solid #f6ead033;padding-bottom:6px}
+.s3 .quiet{align-self:center;font-weight:600;font-size:18px;padding:10px}
+
+/* 4 Mix: layout and level row of 1, atlas lettering of 3 */
+.s4{color:#f6ead0}
+.s4 .time,.s4 .big,.s4 h1,.s4 .name{font-family:Fraunces,serif;font-variant-numeric:lining-nums tabular-nums}
+.s4 .time{font-size:48px;font-weight:800;text-align:center;text-shadow:0 2px 4px #000,0 0 16px #000}
+.s4 .count{text-align:center;font-size:15px;font-weight:600;text-shadow:0 1px 3px #000,0 0 10px #000}
+.s4 .name{font-size:24px;font-weight:800;color:#fff;text-shadow:0 0 4px #000,0 0 12px #000}
+.s4 .icon{position:absolute;left:12px;bottom:0;width:44px;height:44px;border-radius:50%;background:#02040a99;display:grid;place-items:center}
+.s4 h1{font-size:56px;font-weight:800;text-align:center}
+.s4 .levels{display:flex;justify-content:center;gap:28px;font-size:18px;font-weight:600}
+.s4 .levels button{padding:10px 0;opacity:.6;border-bottom:3px solid transparent}
+.s4 .levels button.sel{opacity:1;border-color:#ffb020}
+.s4 .hint{margin-top:-10px}
+.s4 .go,.s4 .quiet{align-self:center;display:flex;align-items:center;justify-content:center;gap:10px;width:220px;height:50px;border-radius:30px;font-weight:800;font-size:19px}
+.s4 .go{background:#ffb020;color:#1a1000}
+.s4 p{text-align:center;opacity:.8;font-size:14px}
+.s4 .big{font-size:76px;font-weight:800;text-align:center}
+.s4 .row{display:flex;justify-content:space-between;font-size:16px;padding:6px 40px}
+.s4 .quiet{border:1.5px solid #f6ead0;color:#f6ead0}
+
+svg.ph{width:20px;height:20px;fill:currentColor;stroke:none}
+/* one spacing scale: 8 within a group, 16 between related, 40 between groups */
+.view.s4 .sheet{gap:0!important;padding:0 32px}
+.s4 .sheet h1{margin-bottom:40px}
+.s4 .levels{gap:8px}
+.s4 .levels button{display:flex;flex-direction:column;align-items:center;gap:8px;width:92px;padding:12px 0;border:1.5px solid transparent;border-radius:16px;opacity:.6;font-size:16px}
+.s4 .levels button svg.ph{width:32px;height:32px}
+.s4 .levels button.sel{opacity:1;border-color:#ffb020;color:#ffb020}
+.s4 .hint{margin:16px 0 40px}
+.s4 .sheet .go+p{margin-top:16px}
+.s4 .big{line-height:1}
+.s4 .big+p{margin-top:8px}
+.s4 .splits{margin:40px auto;width:220px;display:flex;flex-direction:column;gap:12px}
+.s4 .row{padding:0}
+.s4 .quiet{margin-top:16px}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<main id="root"></main>
+<nav id="nav">
+  <button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button><button data-s="4">Mix</button><span></span>
+  <button data-v="start">Start</button><button data-v="run">Playing</button><button data-v="end">End</button>
+</nav>
+<script>
+const restart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3v4h-4"/></svg>';
+const levels = (guide) => ['Easy','Normal','Hard'].map((l, i) =>
+  `<button class="${i ? '' : 'sel'}">${l}${guide ? `<small>${['names and borders','borders only','no borders'][i]}</small>` : ''}</button>`).join('');
+const splits = [['10 flags','0:31.4'],['20 flags','1:07.3'],['30 flags','1:52.0'],['40 flags','2:44.8'],['46 flags','3:12.6']]
+  .map(([a,b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join('');
+const run = {
+  1: `<div class="top"><div class="time">1:07.3</div><div class="count">12 / 46</div></div><div class="name">Romania</div><div class="bottom"><button class="icon" aria-label="Restart">${restart}</button></div>`,
+  2: `<div class="name">Romania</div><div class="bottom"><div class="bar" style="bottom:76px"><i></i></div><div class="strip"><button aria-label="Restart">${restart}</button><div class="time">1:07.3</div><div class="count">34<small>left</small></div></div></div>`,
+  3: `<div class="top"><div class="time">1:07.3</div><div class="count">12 of 46</div></div><div class="name">Romania</div><div class="bottom"><button class="icon" aria-label="Restart">${restart}</button></div>`,
+};
+
+const DESC = ['Country names and borders shown', 'Borders shown, no names', 'No names, no borders, true-size microstates'];
+const start = (s) => {
+  const go = s === 4 ? `${PH.play}Start` : 'Start';
+  const body = `<h1>Terrapin</h1><div class="levels">${s === 4 ? ['easy','normal','hard'].map((l, i) => `<button class="${i ? '' : 'sel'}">${PH[l]}${l === "normal" ? "Medium" : l[0].toUpperCase() + l.slice(1)}</button>`).join('') : levels(s === 3)}</div>${s === 4 ? `<p class="hint">${DESC[0]}</p>` : ''}<button class="go">${go}</button><p>Europe, 46 flags. ${s === 4 ? 'New order every run.' : "Today's order."}</p>`;
+  return `<div class="veil"></div><div class="sheet">${s === 2 ? `<div class="card">${body}</div>` : body}</div>`;
+};
+const end = (s) => {
+  const body = `<div class="big">3:12.6</div><p>New best, 3 misses</p><div class="splits">${splits}</div>${s === 4 ? `<button class="go">${PH.again}Play again</button><button class="quiet">${PH.share}Share</button>` : `<button class="go">Play again</button><button class="quiet">Share</button><button class="quiet">New order</button>`}`;
+  return `<div class="veil"></div><div class="sheet" style="gap:10px">${s === 2 ? `<div class="card" style="gap:8px">${body}</div>` : body}</div>`;
+};
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12"/></svg>',
+};
+const PH = {"play": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z\"/></svg>", "again": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M228,128a100,100,0,0,1-98.66,100H128a99.39,99.39,0,0,1-68.62-27.29,12,12,0,0,1,16.48-17.45,76,76,0,1,0-1.57-109c-.13.13-.25.25-.39.37L54.89,92H72a12,12,0,0,1,0,24H24a12,12,0,0,1-12-12V56a12,12,0,0,1,24,0V76.72L57.48,57.06A100,100,0,0,1,228,128Z\"/></svg>", "share": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M220,112v96a20,20,0,0,1-20,20H56a20,20,0,0,1-20-20V112A20,20,0,0,1,56,92H76a12,12,0,0,1,0,24H60v88H196V116H180a12,12,0,0,1,0-24h20A20,20,0,0,1,220,112ZM96.49,72.49,116,53v83a12,12,0,0,0,24,0V53l19.51,19.52a12,12,0,1,0,17-17l-40-40a12,12,0,0,0-17,0l-40,40a12,12,0,1,0,17,17Z\"/></svg>", "easy": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM80,108a12,12,0,1,1,12,12A12,12,0,0,1,80,108Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,176,108Zm-1.07,48c-10.29,17.79-27.4,28-46.93,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.07-20a8,8,0,0,1,13.86,8Z\"/></svg>", "normal": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M176,140a12,12,0,1,1-12-12A12,12,0,0,1,176,140ZM128,92a12,12,0,1,0-12,12A12,12,0,0,0,128,92Zm73-38A104,104,0,0,0,50.48,197.33,8,8,0,1,0,62.4,186.66a88,88,0,1,1,131.19,0,8,8,0,0,0,11.93,10.67A104,104,0,0,0,201,54ZM152,168H136c-21.74,0-48-17.84-48-40a41.33,41.33,0,0,1,.55-6.68,8,8,0,1,0-15.78-2.64A56.9,56.9,0,0,0,72,128c0,14.88,7.46,29.13,21,40.15C105.4,178.22,121.07,184,136,184h16a8,8,0,0,1,0,16H96a24,24,0,0,0,0,48,8,8,0,0,0,0-16,8,8,0,0,1,0-16h56a24,24,0,0,0,0-48Z\"/></svg>", "hard": "<svg class=\"ph\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm61.66-93.66a8,8,0,0,1-11.32,11.32L168,123.31l-10.34,10.35a8,8,0,0,1-11.32-11.32L156.69,112l-10.35-10.34a8,8,0,0,1,11.32-11.32L168,100.69l10.34-10.35a8,8,0,0,1,11.32,11.32L179.31,112Zm-80-20.68L99.31,112l10.35,10.34a8,8,0,0,1-11.32,11.32L88,123.31,77.66,133.66a8,8,0,0,1-11.32-11.32L76.69,112,66.34,101.66A8,8,0,0,1,77.66,90.34L88,100.69,98.34,90.34a8,8,0,0,1,11.32,11.32ZM140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z\"/></svg>"};
+let s = +(new URLSearchParams(location.search).get('s') || 4);
+let v = new URLSearchParams(location.search).get('v') || 'run';
+function draw() {
+  document.getElementById('root').innerHTML =
+    `<div class="view on s${s}">${v === 'run' ? (s === 4 ? run[1].replace(/<svg[\s\S]*?<\/svg>/, PH.again) : run[s]) : v === 'start' ? start(s) : end(s)}</div>`;
+  for (const b of document.querySelectorAll('#nav button'))
+    b.setAttribute('aria-pressed', String(b.dataset.s ? +b.dataset.s === s : b.dataset.v === v));
+}
+document.getElementById('root').onclick = (e) => {
+  const b = e.target.closest('.levels button');
+  if (!b) return;
+  const all = [...b.parentElement.children];
+  all.forEach((x) => x.classList.toggle('sel', x === b));
+  const hint = document.querySelector('.hint');
+  if (hint) hint.textContent = DESC[all.indexOf(b)];
+};
+document.getElementById('nav').onclick = (e) => {
+  const d = e.target.closest('button')?.dataset;
+  if (!d) return;
+  if (d.s) s = +d.s; else v = d.v;
+  history.replaceState(null, '', `?s=${s}&v=${v}`);
+  draw();
+};
+draw();
+</script>
+</body>
+</html>

@@ -70,6 +70,15 @@ Owner feedback after playing it:
 - No "New order" button during a run; it stays on the end screen. Restart stays.
 - The current UI is rejected; a new HUD and screen design is picked from mockups first.
 
+### UI (approved mockup, `2026-12-08-ui-mockup.html`, variant "Mix")
+- No boxes during a run: centred timer, count `12 / 46` under it, country name (Easy) above the flag, small round restart button bottom left. Name and HUD always draw above planted flags.
+- Cream (`#f6ead0`) Fraunces for timer, title, final time and country name; Figtree for the rest. Fonts served by the app.
+- Primary button yellow (`#ffb020`) with dark text; secondary button cream lettering with a thin cream outline. Pill shape, with icons.
+- Phosphor icons. Levels are three tiles: Easy (smiley), Medium (smiley-melting), Hard (smiley-x-eyes), selected one yellow, one line of explanation under them. "Normal" is renamed to Medium everywhere, URL included.
+- Spacing: 8 px within a group, 16 between related items, 40 between groups.
+- Every new run, Restart and Play again included, shuffles a new order and writes the seed to the URL. A link with a seed uses it for the first run. This replaces the daily default seed.
+- No "New order" button anywhere.
+
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
 - Replay: camera states and commits with timestamps, plus seed and level. Stored locally for the personal best, playable back in the app. Local only, so share links carry seed and level, not the replay.
