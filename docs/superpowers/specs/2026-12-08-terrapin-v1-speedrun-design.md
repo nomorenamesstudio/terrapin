@@ -31,6 +31,7 @@ Disputed areas follow the UN position: Crimea is Ukraine. Applying the same rule
 Natural Earth v5.1.2 GeoJSON. Ukraine, Russia and Cyprus come from `ne_10m_admin_0_countries_ukr`; every other country near Europe from `ne_10m_admin_0_countries`; far-away grey land from `ne_50m_admin_0_countries`. Antarctica is dropped. Built once into a committed JSON file. Flags: `flag-icons`.
 A country's whole geometry counts, overseas parts included.
 Microstates are enlarged (owner decision after the first phone test): VA, MC, SM, LI, MT and AD are scaled up about their own centre until at least 30 km across (CTO value, tunable). The enlarged shape is both drawn and judged, drawn above its neighbours, and wins where they overlap.
+Enlargement is tied to difficulty (owner decision): on in Easy and Normal, off in Hard, where microstates have their true size and their hosts keep the real holes. Nightmare (later) is also true size.
 
 ## Rules
 Levels are one rules object each, chosen before a run, fixed during it.
