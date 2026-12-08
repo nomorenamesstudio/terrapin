@@ -17,7 +17,7 @@ import type { Country, LonLat, View, WorldData } from '../types';
 const SPACE = '#02040a';
 const OCEAN_TEX = './textures/ocean.jpg';
 const LAND_TEX = './textures/land.jpg';
-const BORDER = '#241708';
+const BORDER = '#5c4529';
 const BORDER_WIDTH_PX = 1.5;
 // Drawn-border detail by zoom: the tolerance is picked to keep the polyline's
 // drawn segments a couple of pixels long, so the fat line never turns into beads.
