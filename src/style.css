@@ -501,11 +501,11 @@ a:focus-visible {
 
 /* ---- start-screen corner + studio credit ---- */
 
-#btn-settings.corner {
+#btn-settings.corner,
+#btn-stats.corner {
   position: absolute;
-  z-index: 11; /* above the veil, below the settings screen */
+  z-index: 11; /* above the veil, below the settings/stats screens */
   top: calc(env(safe-area-inset-top, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 16px);
   width: var(--tap);
   height: var(--tap);
   display: grid;
@@ -513,6 +513,14 @@ a:focus-visible {
   border-radius: 50%;
   background: var(--c-hud-chip);
   color: var(--c-cream);
+}
+
+#btn-settings.corner {
+  right: calc(env(safe-area-inset-right, 0px) + 16px);
+}
+
+#btn-stats.corner {
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
 }
 
 .credit {
@@ -547,7 +555,8 @@ a:focus-visible {
 
 /* ---- settings: its own screen over the menu ---- */
 
-#settings-screen {
+#settings-screen,
+#stats-screen {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -559,7 +568,8 @@ a:focus-visible {
   font-family: var(--font-body);
 }
 
-#settings-screen[hidden] {
+#settings-screen[hidden],
+#stats-screen[hidden] {
   display: none;
 }
 
@@ -676,4 +686,133 @@ a:focus-visible {
   margin: 0;
   padding-top: 24px;
   border-top: 1px solid var(--c-rule);
+}
+
+/* ---- statistics: totals, bests, a small line chart and a deliberate reset ---- */
+
+.stats-totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stat-number {
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.stat-label {
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.best-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.best-table th,
+.best-table td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-rule);
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.best-table th:first-child,
+.best-table td:first-child {
+  padding-right: 8px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.best-table thead th {
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stats-levels {
+  margin-top: 8px;
+}
+
+.stats-trend {
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.stats-chart {
+  margin-top: 8px;
+  color: var(--c-muted);
+}
+
+.stats-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.stats-svg .axis {
+  stroke: var(--c-rule);
+  stroke-width: 1;
+}
+
+.stats-svg .trend-line {
+  fill: none;
+  stroke: var(--c-accent-ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stats-svg .point {
+  fill: var(--c-accent-ink);
+}
+
+.stats-empty {
+  margin: 8px 0 0;
+  color: var(--c-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#stats-screen .quiet,
+#stats-screen .go {
+  width: 100%;
+}
+
+.stats-danger .quiet {
+  margin-top: 8px;
+}
+
+.quiet.danger {
+  border-color: var(--c-heart);
+  color: var(--c-cream);
+}
+
+#stats-confirm {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#stats-confirm[hidden] {
+  display: none;
+}
+
+.stats-warning {
+  margin: 0 0 8px;
+  font-weight: 600;
 }

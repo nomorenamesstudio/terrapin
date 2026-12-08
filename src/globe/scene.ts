@@ -1,6 +1,7 @@
-// The three.js scene, in the Atlas look: a starry sky sphere, a warm rim glow, a
-// bathymetry-textured ocean sphere and one merged land mesh per shape set (one draw
-// call for the whole world), with planted countries tinted by a small overlay mesh.
+// The three.js scene in two looks: Atlas (a warm rim glow, bathymetry-textured ocean
+// and painted land) and Low-poly (the loader's faceted geodesic globe). Both use one
+// merged land mesh per shape set (one draw call for the whole world), with planted
+// countries tinted by a small overlay mesh.
 // The camera always looks at the globe centre, so the screen centre is exactly
 // [view.lon, view.lat] and the hit test needs no raycast.
 import * as THREE from 'three';
@@ -8,6 +9,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FOV_DEG, MAX_ZOOM, MIN_ZOOM, START_VIEW } from './controls';
+import { facetLevelForZoom } from './facets';
 import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
@@ -108,12 +110,6 @@ export function createGlobe(
   let globeStyle: GlobeStyle = 'atlas';
   scene.background = skies.dark;
 
-  // Soft per-facet light for the low-poly style. Basic (Atlas) materials ignore lights.
-  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
-  sun.position.set(-1.6, 1.3, 1.8);
-  scene.add(sun);
-
   // Depth span is set per frame from the zoom (near/far hug the visible surface),
   // which keeps land-over-ocean precise at the limb without a log depth buffer.
   const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, MIN_ZOOM / 5, MAX_ZOOM + 2.05);
@@ -213,18 +209,15 @@ export function createGlobe(
   scene.add(glow);
 
   // Ocean just under the land so the two never fight for depth. Atlas is the painted
-  // sphere; Low-poly is a faceted icosphere (fewer triangles than the atlas sphere).
+  // sphere; Low-poly is the loader's geodesic icosphere, shaded per facet in the
+  // fragment shader (one draw call, the same geometry as the loader's sphere).
   const atlasOceanMaterial = new THREE.MeshBasicMaterial({ map: oceanTexture });
   const atlasLandMaterial = landMaterial(landTexture);
-  const lowOceanMaterial = new THREE.MeshPhongMaterial({
-    color: LOW_SEA,
-    flatShading: true,
-    shininess: 0,
-    specular: 0x000000,
-  });
-  const lowLandMaterial = lowPolyLandMaterial();
+  const lowUniforms = lowPolyUniforms();
+  const lowOceanMaterial = lowPolyMaterial(false, lowUniforms);
+  const lowLandMaterial = lowPolyMaterial(true, lowUniforms);
   const atlasOcean = new THREE.Mesh(oceanGeometry(0.999), atlasOceanMaterial);
-  const lowOcean = new THREE.Mesh(new THREE.IcosahedronGeometry(0.999, 4), lowOceanMaterial);
+  const lowOcean = new THREE.Mesh(new THREE.IcosahedronGeometry(0.999, 7), lowOceanMaterial);
   scene.add(atlasOcean, lowOcean);
 
   // One merged land mesh (and one merged microstate mesh) per shape set: the whole
@@ -351,18 +344,15 @@ export function createGlobe(
     const low = globeStyle === 'lowpoly';
     for (const set of [baseSet, variantSet]) {
       if (!set) continue;
-      for (const mesh of [set.land, set.micro]) {
-        if (low && !mesh.geometry.getAttribute('normal')) mesh.geometry.computeVertexNormals();
+      for (const mesh of [set.land, set.micro])
         mesh.material = low ? lowLandMaterial : atlasLandMaterial;
-      }
     }
     atlasOcean.visible = !low;
     lowOcean.visible = low;
     const bright = theme === 'light' ? 1.12 : 1;
     atlasOceanMaterial.color.setScalar(bright);
     atlasLandMaterial.color.setScalar(bright);
-    lowOceanMaterial.color.set(LOW_SEA).multiplyScalar(bright);
-    lowLandMaterial.color.setScalar(bright);
+    lowUniforms.uBrightness.value = theme === 'light' ? 1.06 : 1;
     borderMaterial.color.set(theme === 'light' ? BORDER_LIGHT : BORDER);
     scene.background = theme === 'light' ? skies.light : skies.dark;
     glow.material.opacity = theme === 'light' ? 0.35 : 1;
@@ -472,6 +462,7 @@ export function createGlobe(
       }
       if (!dirty) return;
       applyView();
+      lowUniforms.uFacetLevel.value = facetLevelForZoom(view.zoom, lastH || h);
       renderer.render(scene, camera);
       dirty = false;
     },
@@ -485,6 +476,10 @@ export function createGlobe(
       }
     })(),
     snapshot(): string {
+      lowUniforms.uFacetLevel.value = facetLevelForZoom(
+        view.zoom,
+        lastH || canvas.clientHeight || window.innerHeight,
+      );
       renderer.render(scene, camera);
       return canvas.toDataURL('image/png');
     },
@@ -631,32 +626,210 @@ function skyTexture(theme: ResolvedTheme): THREE.Texture {
   return texture;
 }
 
-// Flat facets with one soft light: a Phong material so the lighting is per fragment.
-// The same `play` flag that greys non-playable vertices in Atlas greys them here.
-function lowPolyLandMaterial(): THREE.MeshPhongMaterial {
-  const material = new THREE.MeshPhongMaterial({
-    color: 0xffffff,
-    flatShading: true,
-    shininess: 0,
-    specular: 0x000000,
-  });
+type LowUniform<T> = { value: T };
+type LowUniforms = {
+  uFacetLevel: LowUniform<number>;
+  uBrightness: LowUniform<number>;
+  uSea: LowUniform<THREE.Vector3>;
+  uLand: LowUniform<THREE.Vector3>;
+  uSand: LowUniform<THREE.Vector3>;
+  uIce: LowUniform<THREE.Vector3>;
+  uGrey: LowUniform<THREE.Vector3>;
+};
+
+const srgbVector = (hex: string): THREE.Vector3 => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
+function lowPolyUniforms(): LowUniforms {
+  return {
+    uFacetLevel: { value: 4 },
+    uBrightness: { value: 1 },
+    uSea: { value: srgbVector(LOW_SEA) },
+    uLand: { value: srgbVector(LOW_LAND) },
+    uSand: { value: srgbVector('#e4c676') },
+    uIce: { value: srgbVector('#f0f0e8') },
+    uGrey: { value: srgbVector(LOW_GREY) },
+  };
+}
+
+// The loader's geodesic grid, evaluated per fragment. A coarse icosahedron face is
+// selected on the unit sphere, the fragment is projected into that face's planar
+// triangle, and its barycentric cell picks one small triangle at the current level.
+// Lighting uses a fixed upper-left direction in screen space, as on the loader art.
+const LOW_FACET_GLSL = /* glsl */ `
+const vec3 ICO_V[12] = vec3[12](
+  vec3(-0.52573111, 0.85065081, 0.00000000),
+  vec3(0.52573111, 0.85065081, 0.00000000),
+  vec3(-0.52573111, -0.85065081, 0.00000000),
+  vec3(0.52573111, -0.85065081, 0.00000000),
+  vec3(0.00000000, -0.52573111, 0.85065081),
+  vec3(0.00000000, 0.52573111, 0.85065081),
+  vec3(0.00000000, -0.52573111, -0.85065081),
+  vec3(0.00000000, 0.52573111, -0.85065081),
+  vec3(0.85065081, 0.00000000, -0.52573111),
+  vec3(0.85065081, 0.00000000, 0.52573111),
+  vec3(-0.85065081, 0.00000000, -0.52573111),
+  vec3(-0.85065081, 0.00000000, 0.52573111)
+);
+const vec3 ICO_N[20] = vec3[20](
+  vec3(-0.57735027, 0.57735027, 0.57735027),
+  vec3(0.00000000, 0.93417236, 0.35682209),
+  vec3(0.00000000, 0.93417236, -0.35682209),
+  vec3(-0.57735027, 0.57735027, -0.57735027),
+  vec3(-0.93417236, 0.35682209, 0.00000000),
+  vec3(0.57735027, 0.57735027, 0.57735027),
+  vec3(-0.35682209, 0.00000000, 0.93417236),
+  vec3(-0.93417236, -0.35682209, 0.00000000),
+  vec3(-0.35682209, 0.00000000, -0.93417236),
+  vec3(0.57735027, 0.57735027, -0.57735027),
+  vec3(0.57735027, -0.57735027, 0.57735027),
+  vec3(0.00000000, -0.93417236, 0.35682209),
+  vec3(0.00000000, -0.93417236, -0.35682209),
+  vec3(0.57735027, -0.57735027, -0.57735027),
+  vec3(0.93417236, -0.35682209, 0.00000000),
+  vec3(0.35682209, 0.00000000, 0.93417236),
+  vec3(-0.57735027, -0.57735027, 0.57735027),
+  vec3(-0.57735027, -0.57735027, -0.57735027),
+  vec3(0.35682209, 0.00000000, -0.93417236),
+  vec3(0.93417236, 0.35682209, 0.00000000)
+);
+const ivec3 ICO_F[20] = ivec3[20](
+  ivec3(0, 11, 5), ivec3(0, 5, 1), ivec3(0, 1, 7), ivec3(0, 7, 10), ivec3(0, 10, 11),
+  ivec3(1, 5, 9), ivec3(5, 11, 4), ivec3(11, 10, 2), ivec3(10, 7, 6), ivec3(7, 1, 8),
+  ivec3(3, 9, 4), ivec3(3, 4, 2), ivec3(3, 2, 6), ivec3(3, 6, 8), ivec3(3, 8, 9),
+  ivec3(4, 9, 5), ivec3(2, 4, 11), ivec3(6, 2, 10), ivec3(8, 6, 7), ivec3(9, 8, 1)
+);
+uniform float uFacetLevel;
+
+// Returns the facet centroid direction (xyz) and its per-facet colour jitter (w).
+float hash13(vec3 p3) {
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec4 lowFacet(vec3 p) {
+  int bi = 0;
+  float best = -2.0;
+  for (int i = 0; i < 20; i++) {
+    float d = dot(p, ICO_N[i]);
+    if (d > best) { best = d; bi = i; }
+  }
+  ivec3 f = ICO_F[bi];
+  vec3 a = ICO_V[f.x];
+  vec3 b = ICO_V[f.y];
+  vec3 c = ICO_V[f.z];
+  vec3 n = ICO_N[bi];
+  // Central projection onto the base face, then exact planar barycentrics. Normalised
+  // midpoint vertices project to the planar lattice midpoints, so this is the same
+  // geodesic subdivision the loader uses.
+  vec3 q = p * (dot(n, a) / max(dot(n, p), 1e-6));
+  vec3 v0 = b - a;
+  vec3 v1 = c - a;
+  vec3 v2 = q - a;
+  float d00 = dot(v0, v0);
+  float d01 = dot(v0, v1);
+  float d11 = dot(v1, v1);
+  float d20 = dot(v2, v0);
+  float d21 = dot(v2, v1);
+  float den = d00 * d11 - d01 * d01;
+  float v = (d11 * d20 - d01 * d21) / den;
+  float w = (d00 * d21 - d01 * d20) / den;
+  float u = 1.0 - v - w;
+
+  float N = exp2(uFacetLevel);
+  float U = u * N;
+  float V = v * N;
+  float W = w * N;
+  float iu = floor(U);
+  float iv = floor(V);
+  float iw = floor(W);
+  float fu = U - iu;
+  float fv = V - iv;
+  float fw = W - iw;
+  bool down = (fu + fv + fw) > 1.5;
+  vec3 p0;
+  vec3 p1;
+  vec3 p2;
+  if (down) {
+    p0 = normalize(a * (iu + 1.0) + b * (iv + 1.0) + c * iw);
+    p1 = normalize(a * (iu + 1.0) + b * iv + c * (iw + 1.0));
+    p2 = normalize(a * iu + b * (iv + 1.0) + c * (iw + 1.0));
+  } else {
+    p0 = normalize(a * (iu + 1.0) + b * iv + c * iw);
+    p1 = normalize(a * iu + b * (iv + 1.0) + c * iw);
+    p2 = normalize(a * iu + b * iv + c * (iw + 1.0));
+  }
+  vec3 cen = normalize(p0 + p1 + p2);
+  // Hash the lattice cell, not a linear function of its centroid: at high levels the
+  // centroid changes only slightly between neighbouring facets, which would turn a
+  // linear hash into visible bands.
+  float jitter = (hash13(vec3(float(bi), iu + iv * 1.37, iw + (down ? 13.0 : 0.0))) - 0.5) * 0.28;
+  return vec4(cen, jitter);
+}
+
+vec3 srgbToLinear(vec3 c) {
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+}
+`;
+
+function lowPolyMaterial(land: boolean, uniforms: LowUniforms): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  material.customProgramCacheKey = () => (land ? 'lowpoly-land' : 'lowpoly-sea');
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.lowLand = { value: new THREE.Color(LOW_LAND) };
-    shader.uniforms.lowGrey = { value: new THREE.Color(LOW_GREY) };
+    shader.uniforms.uFacetLevel = uniforms.uFacetLevel;
+    shader.uniforms.uBrightness = uniforms.uBrightness;
+    shader.uniforms.uSea = uniforms.uSea;
+    shader.uniforms.uLand = uniforms.uLand;
+    shader.uniforms.uSand = uniforms.uSand;
+    shader.uniforms.uIce = uniforms.uIce;
+    shader.uniforms.uGrey = uniforms.uGrey;
+
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float play;\nvarying float vPlay;',
+        `#include <common>\nvarying vec3 vDir;${land ? '\nattribute float play;\nvarying float vPlay;' : ''}`,
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlay = play;');
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\nvDir = position;${land ? '\nvPlay = play;' : ''}`,
+      );
+
+    const landColour = land
+      ? `
+      if (vPlay < 0.5) {
+        base = uGrey;
+      } else {
+        base = uLand;
+        if (abs(lat) > 74.0) base = uIce;
+        else if (abs(lat - 24.0) < 11.0) base = uSand;
+      }`
+      : `
+      if (abs(lat) > 74.0) base = uIce;`;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying float vPlay;\nuniform vec3 lowLand;\nuniform vec3 lowGrey;',
+        `#include <common>\nvarying vec3 vDir;${land ? '\nvarying float vPlay;' : ''}\nuniform float uBrightness;
+        uniform vec3 uSea;
+        uniform vec3 uLand;
+        uniform vec3 uSand;
+        uniform vec3 uIce;
+        uniform vec3 uGrey;
+        ${LOW_FACET_GLSL}`,
       )
       .replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= mix(lowGrey, lowLand, step(0.5, vPlay));',
+        `#include <color_fragment>
+        vec4 facet = lowFacet(normalize(vDir));
+        vec3 viewNormal = normalize((viewMatrix * vec4(facet.xyz, 0.0)).xyz);
+        float light = max(0.0, dot(viewNormal, normalize(vec3(-0.45, 0.5, 0.74))));
+        float k = 0.5 + 0.62 * light + facet.w;
+        float lat = degrees(asin(clamp(facet.y, -1.0, 1.0)));
+        vec3 base = uSea;${landColour}
+        vec3 srgb = clamp(base * k * uBrightness, 0.0, 1.0);
+        diffuseColor.rgb = srgbToLinear(srgb);`,
       );
   };
   return material;

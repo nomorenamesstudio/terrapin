@@ -24,7 +24,8 @@ export function createStartScreen(opts: {
   onChooseRegion(region: Region): void;
   onStart(): void;
   onOpenSettings(): void;
-}): { show(): void; hide(): void } {
+  onOpenStats(): void;
+}): { show(): void; hide(): void; refresh(): void } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const el = document.createElement('div');
   el.id = 'start-screen';
@@ -33,6 +34,7 @@ export function createStartScreen(opts: {
   el.setAttribute('aria-labelledby', 'start-title');
   el.innerHTML = `
     <div class="veil"></div>
+    <button id="btn-stats" class="corner" type="button" aria-label="Statistics">${icon('stats')}</button>
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
@@ -97,6 +99,9 @@ export function createStartScreen(opts: {
   el.querySelector<HTMLButtonElement>('#btn-settings')!.addEventListener('click', () => {
     opts.onOpenSettings();
   });
+  el.querySelector<HTMLButtonElement>('#btn-stats')!.addEventListener('click', () => {
+    opts.onOpenStats();
+  });
 
   return {
     show(): void {
@@ -105,6 +110,7 @@ export function createStartScreen(opts: {
     hide(): void {
       el.hidden = true;
     },
+    refresh: paint,
   };
 }
 

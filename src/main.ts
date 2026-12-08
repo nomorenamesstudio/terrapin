@@ -8,6 +8,7 @@ import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
 import { loadBest, loadRegion, saveBest, saveRegion } from './game/storage';
+import { recordRunFinished, recordRunStarted, resetStats } from './game/stats';
 import {
   loadGlobeStyle,
   loadThemeChoice,
@@ -22,6 +23,7 @@ import type { Region } from './regions';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createSettingsScreen } from './ui/settings';
+import { createStatsScreen } from './ui/stats';
 import { buildCard } from './ui/share';
 import { createGlobe } from './globe/scene';
 import '@fontsource/fraunces/latin-800.css';
@@ -92,10 +94,15 @@ async function main(): Promise<void> {
     onChooseRegion: chooseRegion,
     onStart: start,
     onOpenSettings: openSettings,
+    onOpenStats: openStats,
   });
 
   function openSettings(): void {
     settings.open();
+  }
+
+  function openStats(): void {
+    stats.open(region, level);
   }
 
   const settings = createSettingsScreen({
@@ -112,6 +119,17 @@ async function main(): Promise<void> {
       saveGlobeStyle(style);
       globe.setGlobeStyle(style);
       requestRender();
+    },
+  });
+
+  const stats = createStatsScreen({
+    best: (r, l) => {
+      const best = loadBest(r, l);
+      return best ? best.totalMs : null;
+    },
+    onReset: () => {
+      resetStats();
+      startScreen.refresh(); // the start footer's best time is cleared too
     },
   });
 
@@ -237,6 +255,7 @@ async function main(): Promise<void> {
 
   function go(): void {
     run = startRun(codes, seed, performance.now());
+    recordRunStarted();
     recorder = createRecorder();
     recorder.view(0, globe.getView()); // playback starts exactly where the run did
     showFlag(run.order[run.index]);
@@ -295,6 +314,7 @@ async function main(): Promise<void> {
       newBest: false,
     };
     lastStats.newBest = saveBest(replay);
+    recordRunFinished(region, level, lastStats.totalMs, lastStats.misses);
     showFlag(null);
     hud.hide();
     endScreen.show(lastStats);

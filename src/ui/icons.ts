@@ -14,6 +14,7 @@ import light from '@phosphor-icons/core/assets/bold/sun-bold.svg?raw';
 import dark from '@phosphor-icons/core/assets/bold/moon-bold.svg?raw';
 import atlas from '@phosphor-icons/core/assets/bold/globe-bold.svg?raw';
 import lowpoly from '@phosphor-icons/core/assets/bold/polygon-bold.svg?raw';
+import stats from '@phosphor-icons/core/assets/bold/chart-line-up-bold.svg?raw';
 
 export type IconName =
   | 'play'
@@ -30,7 +31,8 @@ export type IconName =
   | 'light'
   | 'dark'
   | 'atlas'
-  | 'lowpoly';
+  | 'lowpoly'
+  | 'stats';
 
 const SVGS: Record<IconName, string> = {
   play,
@@ -48,6 +50,7 @@ const SVGS: Record<IconName, string> = {
   dark,
   atlas,
   lowpoly,
+  stats,
 };
 
 /** The SVG source with the shared class; static, never user data. */
