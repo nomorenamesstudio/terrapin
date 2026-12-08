@@ -98,6 +98,25 @@ async function main(): Promise<void> {
     hud.setTimer(formatTime(elapsedMs(run, performance.now())));
   };
 
+  // 3-2-1 before every run: no flag, no clock and no commits until it ends. The test
+  // build may shorten it.
+  const testCountMs =
+    import.meta.env.DEV || import.meta.env.MODE === 'test'
+      ? (window as { __terrapinCountMs?: number }).__terrapinCountMs
+      : undefined;
+  const COUNT_MS = testCountMs ?? 700;
+  let countTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function countIn(n: number): void {
+    if (n === 0 || COUNT_MS === 0) {
+      hud.setCountdown('');
+      go();
+      return;
+    }
+    hud.setCountdown(String(n));
+    countTimer = setTimeout(() => countIn(n - 1), COUNT_MS);
+  }
+
   function start(): void {
     if (started > 0) seed = randomSeed(); // every new run shuffles a new order
     started += 1;
@@ -105,14 +124,22 @@ async function main(): Promise<void> {
     startScreen.hide();
     endScreen.hide();
     hud.show();
+    clearTimeout(countTimer);
+    clearInterval(timer);
+    run = null;
+    showFlag(null);
+    hud.setTimer(formatTime(0));
+    hud.setCount(0, TOTAL);
+    app.focus({ preventScroll: true });
+    countIn(3);
+  }
+
+  function go(): void {
     run = startRun(codes, seed, performance.now());
     recorder = createRecorder();
     showFlag(run.order[run.index]);
-    hud.setCount(0, TOTAL);
     tick();
-    clearInterval(timer);
     timer = setInterval(tick, 100);
-    app.focus({ preventScroll: true });
   }
 
   function restart(): void {

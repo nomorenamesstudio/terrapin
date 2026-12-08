@@ -9,6 +9,7 @@ export function createHud(handlers: { onRestart(): void }): {
   setTimer(text: string): void;
   setCount(done: number, total: number): void;
   flash(text: string): void;
+  setCountdown(text: string): void;
 } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const hud = document.createElement('div');
@@ -22,7 +23,8 @@ export function createHud(handlers: { onRestart(): void }): {
     <div id="hud-buttons">
       <button id="btn-restart" type="button" aria-label="Restart">${icon('again')}</button>
     </div>
-    <div id="status" role="status" aria-live="polite"></div>`;
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="countdown" role="status" aria-live="assertive"></div>`;
   app.append(hud);
 
   // The button must never reach the globe's gesture or key handling, so its pointer
@@ -34,6 +36,7 @@ export function createHud(handlers: { onRestart(): void }): {
   const status = hud.querySelector<HTMLElement>('#status')!;
   const timer = hud.querySelector<HTMLElement>('#hud-timer')!;
   const count = hud.querySelector<HTMLElement>('#hud-count')!;
+  const countdown = hud.querySelector<HTMLElement>('#countdown')!;
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   return {
@@ -48,6 +51,9 @@ export function createHud(handlers: { onRestart(): void }): {
     },
     setCount(done: number, total: number): void {
       count.textContent = `${done} / ${total}`;
+    },
+    setCountdown(text: string): void {
+      countdown.textContent = text;
     },
     flash(text: string): void {
       status.textContent = text;

@@ -8,6 +8,12 @@ import { formatTime } from '../src/game/run';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-daily';
+// the count-in is skipped except in the test that is about it
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
+  });
+});
 const PLAYABLE =
   'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
     ' ',
@@ -366,4 +372,24 @@ test('the globe appears even when textures arrive late, without any input', asyn
       return (channels[0].mean + channels[1].mean + channels[2].mean) / 3;
     })
     .toBeGreaterThan(60);
+});
+
+test('a 3-2-1 count-in hides the flag, holds the clock and ignores commits', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__terrapinCountMs = 400;
+  });
+  await page.goto(`/?seed=${SEED}&level=easy`);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.locator('#countdown')).toHaveText('3');
+  await page.keyboard.press('Space');
+  await expect(page.locator('#current-pin')).toBeHidden();
+  await expect(page.locator('#hud-timer')).toHaveText('0:00.0');
+  // restarting mid-count starts one fresh count, not two overlapping ones
+  await page.locator('#btn-restart').click();
+  await expect(page.locator('#countdown')).toHaveText('3');
+  await expect(page.locator('#current-pin')).toBeVisible();
+  await expect(page.locator('#countdown')).toHaveText('');
+  const s = await page.evaluate(() => window.__terrapin.state());
+  expect(s.index).toBe(0);
+  expect(s.misses).toBe(0);
 });

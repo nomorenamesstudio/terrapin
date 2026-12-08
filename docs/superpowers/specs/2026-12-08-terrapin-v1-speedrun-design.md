@@ -78,6 +78,7 @@ Owner feedback after playing it:
 - Spacing: 8 px within a group, 16 between related items, 40 between groups.
 - Every new run, Restart, Play again and a page reload included, shuffles a new order. A shared link's seed is used for the first run, then removed from the address bar; seeds appear only in share links. This replaces the daily default seed.
 - No "New order" button anywhere.
+- Every run opens with a 3-2-1 count-in (0.7 s a step): no flag, no clock, no commits until it ends.
 
 ## Seed, replay, share
 - URL `?seed=<string>&level=<easy|normal|hard>`. Default seed: today's UTC date `YYYY-MM-DD`.
