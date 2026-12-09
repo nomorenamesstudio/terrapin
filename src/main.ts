@@ -30,6 +30,7 @@ import { REGION_LABEL, REGION_START } from './regions';
 import type { Region } from './regions';
 import { activeCodes, extrasParam, type CrimeaChoice, type ExtraCode } from './worldview';
 import { createHud } from './ui/hud';
+import { loadZenProgress } from './zen/progress';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createSettingsScreen } from './ui/settings';
 import { createStatsScreen } from './ui/stats';
@@ -123,6 +124,7 @@ async function main(): Promise<void> {
       return best ? formatTime(best.totalMs) : null;
     },
     countFor: (r) => activeCodes(r, extras).length,
+    zenSaved: (r, l) => loadZenProgress(r, l, extras) !== null,
     onChooseMode: (next) => {
       mode = next;
       saveModeChoice(next);

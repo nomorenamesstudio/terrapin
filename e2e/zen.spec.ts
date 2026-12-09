@@ -435,3 +435,18 @@ test.describe('zen play', () => {
     expect(await page.evaluate(() => !!window.__terrapin)).toBe(true);
   });
 });
+
+test('zen start button says Continue when a saved run exists', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('terrapin.mode', 'zen'));
+  await page.goto('/');
+  await expect(page.locator('#btn-start')).toHaveText('Start');
+  await page.evaluate(() => {
+    const placed = [{ code: 'FR', pin: [2, 47] }];
+    localStorage.setItem(
+      'terrapin.zen.progress.europe.easy.none',
+      JSON.stringify({ v: 1, region: 'europe', level: 'easy', extras: [], order: ['FR', 'DE'], placed }),
+    );
+  });
+  await page.reload();
+  await expect(page.locator('#btn-start')).toHaveText('Continue');
+});

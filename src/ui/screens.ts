@@ -30,6 +30,7 @@ export function createStartScreen(opts: {
   region: Region;
   bestText(region: Region, level: Level): string | null;
   countFor(region: Region): number;
+  zenSaved(region: Region, level: ZenLevel): boolean;
   onChooseMode(mode: ModeChoice): void;
   onChooseLevel(level: Level): void;
   onChooseZenLevel(level: ZenLevel): void;
@@ -88,6 +89,7 @@ export function createStartScreen(opts: {
   let currentZenLevel = opts.zenLevel;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
   const foot = el.querySelector<HTMLElement>('#start-foot')!;
+  const startLabel = el.querySelector<HTMLElement>('#btn-start span')!;
   const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
 
   const paint = (): void => {
@@ -102,6 +104,8 @@ export function createStartScreen(opts: {
     hint.textContent =
       currentMode === 'zen' ? ZEN_HINT[currentZenLevel] : HINT[currentLevel];
     const count = opts.countFor(currentRegion);
+    const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
+    startLabel.textContent = resume ? 'Continue' : 'Start';
     if (currentMode === 'zen') {
       foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`;
       return;
