@@ -10,12 +10,15 @@ import { safeCameraDistance } from './camera';
 import {
   DRY_MS,
   PAINT_DURATION_MS,
+  ZEN_CORK_ALBEDO_URL,
+  ZEN_CORK_NORMAL_URL,
   ZEN_HEIGHT_URL,
   ZEN_MIN_ZOOM,
   ZEN_NORMAL_URL,
   ZEN_PAINT_URL,
 } from './config';
 import { createZenMaterials } from './cork';
+import { zenFacetLevelForZoom } from './relief';
 import { decodeHeightPixels, heightAt, surfaceRadius } from './height';
 import type { HeightField } from './height';
 import { paintReveal, revealRadius } from './paint';
@@ -161,18 +164,30 @@ export async function createZenGlobe(
   let heightTexture: THREE.Texture;
   let normalTexture: THREE.Texture;
   let paintTexture: THREE.Texture;
+  let corkAlbedoTexture: THREE.Texture;
+  let corkNormalTexture: THREE.Texture;
   try {
-    const [heightBitmap, normalBitmap, paintBitmap] = await Promise.all([
-      bitmapOf(ZEN_HEIGHT_URL),
-      bitmapOf(ZEN_NORMAL_URL),
-      bitmapOf(ZEN_PAINT_URL),
-    ]);
+    const [heightBitmap, normalBitmap, paintBitmap, corkAlbedoBitmap, corkNormalBitmap] =
+      await Promise.all([
+        bitmapOf(ZEN_HEIGHT_URL),
+        bitmapOf(ZEN_NORMAL_URL),
+        bitmapOf(ZEN_PAINT_URL),
+        bitmapOf(ZEN_CORK_ALBEDO_URL),
+        bitmapOf(ZEN_CORK_NORMAL_URL),
+      ]);
     const heightCanvas = canvasFromBitmap(heightBitmap);
     field = fieldFromCanvas(heightCanvas);
     heightTexture = textureOf(heightCanvas, THREE.NoColorSpace, true);
     normalTexture = textureOf(canvasFromBitmap(normalBitmap), THREE.NoColorSpace, true);
     paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
     paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    corkAlbedoTexture = textureOf(canvasFromBitmap(corkAlbedoBitmap), THREE.SRGBColorSpace, true);
+    corkNormalTexture = textureOf(canvasFromBitmap(corkNormalBitmap), THREE.NoColorSpace, true);
+    // The cork tiles repeat in both directions: they are projected triplanar.
+    for (const texture of [corkAlbedoTexture, corkNormalTexture]) {
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
   } catch (error) {
     // A failed texture fetch must not leave a live WebGL context behind.
     renderer.forceContextLoss();
@@ -249,6 +264,8 @@ export async function createZenGlobe(
     idTarget.texture,
     STATE_WIDTH,
     stateTexture,
+    corkAlbedoTexture,
+    corkNormalTexture,
   );
   const sphere = new THREE.Mesh(displacedSphere(field), materials.cork);
   scene.add(sphere);
@@ -325,6 +342,10 @@ export async function createZenGlobe(
       .addScaledVector(camera.position.clone().normalize(), 0.28)
       .normalize();
     (materials.cork.uniforms.uZoom as THREE.IUniform).value = view.zoom;
+    (materials.cork.uniforms.uFacetLevel as THREE.IUniform).value = zenFacetLevelForZoom(
+      view.zoom,
+      canvas.clientHeight || 844,
+    );
   };
 
   const renderFrame = (): void => {
@@ -474,6 +495,8 @@ export async function createZenGlobe(
       heightTexture.dispose();
       normalTexture.dispose();
       paintTexture.dispose();
+      corkAlbedoTexture.dispose();
+      corkNormalTexture.dispose();
       // Release the context now rather than waiting for GC: repeated mode switches
       // must never approach the browser's small WebGL context limit.
       renderer.forceContextLoss();

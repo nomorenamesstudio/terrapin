@@ -225,6 +225,8 @@ test.describe('zen play', () => {
     expect(after.some((url) => url.includes('/zen/height.webp'))).toBe(true);
     expect(after.some((url) => url.includes('/zen/normal.webp'))).toBe(true);
     expect(after.some((url) => url.includes('/zen/paint.webp'))).toBe(true);
+    expect(after.some((url) => url.includes('/zen/cork-albedo.webp'))).toBe(true);
+    expect(after.some((url) => url.includes('/zen/cork-normal.webp'))).toBe(true);
 
     // Correct placement: the count, a pin, the paint and the saved progress all advance.
     const first = fresh.order[0];

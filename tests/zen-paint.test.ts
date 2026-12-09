@@ -119,7 +119,16 @@ describe('paint coverage', () => {
 
   it('paints through the terrain material, so relief can never occlude it', () => {
     const texture = () => new THREE.Texture();
-    const materials = createZenMaterials(texture(), texture(), texture(), texture(), 512, texture());
+    const materials = createZenMaterials(
+      texture(),
+      texture(),
+      texture(),
+      texture(),
+      512,
+      texture(),
+      texture(),
+      texture(),
+    );
     // The paint is a lookup on the terrain fragment: there is no separate surface
     // that coarse triangles could sink below a mountain.
     expect(materials.cork.uniforms.uIdMap).toBeDefined();

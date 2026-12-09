@@ -23,3 +23,5 @@ export const ZEN_MIN_MARGIN = 0.0025; // camera clearance above the highest samp
 export const ZEN_HEIGHT_URL = './zen/height.webp';
 export const ZEN_NORMAL_URL = './zen/normal.webp';
 export const ZEN_PAINT_URL = './zen/paint.webp';
+export const ZEN_CORK_ALBEDO_URL = './zen/cork-albedo.webp';
+export const ZEN_CORK_NORMAL_URL = './zen/cork-normal.webp';
