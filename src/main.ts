@@ -82,7 +82,15 @@ async function main(): Promise<void> {
   const names = new Map<string, string>(data.countries.map((c) => [c.code, c.name]));
 
   const pins = createPins(globe);
-  const hud = createHud({ onRestart: () => restart(), onStop: () => stopPlayback() });
+  const hud = createHud({
+    onBack: () => {
+      if (playing) leave();
+      else askLeave();
+    },
+    onRestart: () => restart(),
+    onStop: () => stopPlayback(),
+    onLeave: () => leave(),
+  });
   const startScreen = createStartScreen({
     level,
     region,
@@ -151,6 +159,7 @@ async function main(): Promise<void> {
   const endScreen = createEndScreen({
     onPlayAgain: () => restart(),
     onWatchReplay: () => beginPlayback(),
+    onMenu: () => leave(),
     shareUrl: () => {
       const url = new URL(location.href);
       url.search = '';
@@ -266,6 +275,46 @@ async function main(): Promise<void> {
   function restart(): void {
     globe.reset(); // clears fills; pins clear themselves through the globe's onReset
     start();
+  }
+
+  // Opening the confirmation stops a released drag's glide, so the globe cannot
+  // keep turning (and recording) underneath the modal.
+  function askLeave(): void {
+    controls.stopGlide();
+    hud.confirmLeave();
+  }
+
+  // Back to the menu without finishing: the run is discarded, never saved. A run
+  // that already appeared stays in the started count, but gets no history entry.
+  function leave(): void {
+    clearTimeout(countTimer);
+    clearInterval(timer);
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    controls.stopGlide();
+    haltPlayback();
+    run = null;
+    recorder = createRecorder();
+    hud.hide();
+    hud.setCountdown('');
+    hud.setPlayback(false);
+    showFlag(null);
+    shareGen += 1; // a card still rendering belongs to the discarded run
+    shareFile = null;
+    sharePending = Promise.resolve(null);
+    lastReplay = null;
+    lastOrder = [];
+    lastStats = null;
+    endScreen.hide();
+    globe.setStartView(REGION_START[region]);
+    globe.reset(); // clears fills, planted flags and restores the start view
+    globe.render();
+    pins.update();
+    startScreen.refresh();
+    startScreen.show();
+    document.querySelector<HTMLElement>('#btn-start')?.focus();
   }
 
   function chooseLevel(next: Level): void {
@@ -469,7 +518,7 @@ async function main(): Promise<void> {
     requestRender();
   };
 
-  attachControls(
+  const controls = attachControls(
     app,
     () => globe.getView(),
     (v) => {
@@ -482,6 +531,14 @@ async function main(): Promise<void> {
     },
     onCommit,
   );
+
+  // Escape mirrors the Back button during a run (including the count-in). The modal
+  // handles its own Escape; on every other screen Escape keeps its behaviour.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || playing || !hud.visible() || hud.leaveOpen()) return;
+    e.preventDefault();
+    askLeave();
+  });
   window.addEventListener('resize', requestRender);
 
   // test/dev-build hook; never present in production builds

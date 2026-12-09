@@ -1,22 +1,32 @@
 // In-run HUD, per the approved Mix mockup: a centred timer and count, no boxes,
-// and a round Restart button bottom left. The country name is drawn by the pin
-// layer above the planted flags; this whole HUD shares that top layer.
+// a round Back button top left and a round Restart button bottom left. The country
+// name is drawn by the pin layer above the planted flags; this whole HUD shares
+// that top layer.
 import { icon } from './icons';
 
-export function createHud(handlers: { onRestart(): void; onStop(): void }): {
+export function createHud(handlers: {
+  onBack(): void;
+  onRestart(): void;
+  onStop(): void;
+  onLeave(): void;
+}): {
   show(): void;
   hide(): void;
+  visible(): boolean;
   setTimer(text: string): void;
   setCount(done: number, total: number): void;
   flash(text: string): void;
   setCountdown(text: string): void;
   setPlayback(on: boolean): void;
+  confirmLeave(): void;
+  leaveOpen(): boolean;
 } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const hud = document.createElement('div');
   hud.id = 'hud';
   hud.hidden = true;
   hud.innerHTML = `
+    <button id="btn-back" type="button" aria-label="Back to menu">${icon('back')}</button>
     <div id="hud-top">
       <div id="hud-timer">0:00.0</div>
       <div id="hud-count"></div>
@@ -29,14 +39,55 @@ export function createHud(handlers: { onRestart(): void; onStop(): void }): {
     <div id="countdown" role="status" aria-live="assertive"></div>`;
   app.append(hud);
 
-  // The button must never reach the globe's gesture or key handling, so its pointer
-  // events stop before bubbling to #app.
+  // The buttons must never reach the globe's gesture or key handling, so their
+  // pointer and wheel events stop before bubbling to #app.
+  const quiet = (el: HTMLElement): void => {
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'] as const)
+      el.addEventListener(type, (e) => e.stopPropagation());
+    el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: false });
+  };
+
+  const backBtn = hud.querySelector<HTMLButtonElement>('#btn-back')!;
   const btn = hud.querySelector<HTMLButtonElement>('#btn-restart')!;
-  btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-  btn.addEventListener('click', () => handlers.onRestart());
   const stopBtn = hud.querySelector<HTMLButtonElement>('#btn-stop')!;
-  stopBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  quiet(backBtn);
+  quiet(btn);
+  quiet(stopBtn);
+  backBtn.addEventListener('click', () => handlers.onBack());
+  btn.addEventListener('click', () => handlers.onRestart());
   stopBtn.addEventListener('click', () => handlers.onStop());
+
+  // The confirmation lives outside #app so its pointer, wheel and key events can
+  // reach neither the globe controls nor the run. Native <dialog> supplies the top
+  // layer, focus trap, inert backdrop and Escape-to-close.
+  const leave = document.createElement('dialog');
+  leave.id = 'leave-dialog';
+  leave.setAttribute('aria-labelledby', 'leave-title');
+  leave.setAttribute('aria-describedby', 'leave-hint');
+  leave.innerHTML = `
+    <div class="leave-panel">
+      <h2 id="leave-title">Leave this run?</h2>
+      <p id="leave-hint">Your time won't be saved.</p>
+      <button id="btn-leave-keep" class="go" type="button">Keep playing</button>
+      <button id="btn-leave" class="quiet danger" type="button">Leave</button>
+    </div>`;
+  document.body.append(leave);
+  const keep = leave.querySelector<HTMLButtonElement>('#btn-leave-keep')!;
+  const leaveBtn = leave.querySelector<HTMLButtonElement>('#btn-leave')!;
+
+  keep.addEventListener('click', () => leave.close());
+  leaveBtn.addEventListener('click', () => {
+    leave.close();
+    handlers.onLeave();
+  });
+  // A backdrop tap closes the modal; a tap inside the panel does not.
+  leave.addEventListener('click', (e) => {
+    if (e.target === leave) leave.close();
+  });
+  leave.addEventListener('close', () => {
+    // focus goes to the globe: on the arrow, Space would reopen this instead of committing
+    if (!hud.hidden) app.focus({ preventScroll: true });
+  });
 
   const status = hud.querySelector<HTMLElement>('#status')!;
   const timer = hud.querySelector<HTMLElement>('#hud-timer')!;
@@ -50,6 +101,9 @@ export function createHud(handlers: { onRestart(): void; onStop(): void }): {
     },
     hide(): void {
       hud.hidden = true;
+    },
+    visible(): boolean {
+      return !hud.hidden;
     },
     setTimer(text: string): void {
       timer.textContent = text;
@@ -68,13 +122,20 @@ export function createHud(handlers: { onRestart(): void; onStop(): void }): {
       }, 1500);
     },
     setPlayback(on: boolean): void {
-      // During a replay the run is frozen: only Stop is offered.
+      // During a replay the run is frozen: only Stop (and the way out) is offered.
       btn.hidden = on;
       stopBtn.hidden = !on;
       if (on) {
         status.textContent = '';
         count.textContent = '';
       }
+    },
+    confirmLeave(): void {
+      if (!leave.open) leave.showModal();
+      keep.focus();
+    },
+    leaveOpen(): boolean {
+      return leave.open;
     },
   };
 }

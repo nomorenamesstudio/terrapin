@@ -38,7 +38,7 @@ export function attachControls(
   get: () => View,
   set: (v: View) => void,
   onCommit: () => void,
-): () => void {
+): { detach(): void; stopGlide(): void } {
   const pointers = new Map<number, Pointer>();
   let maxPointers = 0; // a gesture that was ever multi-touch never commits
   let stoppedGlideOnDown = false; // the tap that stopped a glide must not commit
@@ -248,12 +248,15 @@ export function attachControls(
   el.addEventListener('pointercancel', onCancel);
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('keydown', onKey);
-  return () => {
-    el.removeEventListener('pointerdown', onDown);
-    el.removeEventListener('pointermove', onMove);
-    el.removeEventListener('pointerup', onUp);
-    el.removeEventListener('pointercancel', onCancel);
-    el.removeEventListener('wheel', onWheel);
-    el.removeEventListener('keydown', onKey);
+  return {
+    detach(): void {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onCancel);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('keydown', onKey);
+    },
+    stopGlide,
   };
 }

@@ -133,6 +133,7 @@ async function copyText(text: string): Promise<void> {
 export function createEndScreen(opts: {
   onPlayAgain(): void;
   onWatchReplay(): void;
+  onMenu(): void;
   shareUrl(): string;
   shareFile(): File | null;
   prepareShare(): Promise<File | null>;
@@ -164,6 +165,7 @@ export function createEndScreen(opts: {
       <button id="btn-end-restart" class="go" type="button">${icon('again')}<span>Play again</span></button>
       <button id="btn-end-replay" class="quiet" type="button">${icon('replay')}<span>Watch replay</span></button>
       <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
+      <button id="btn-end-menu" class="quiet" type="button">${icon('back')}<span>Back to menu</span></button>
     </div>`;
   app.append(el);
 
@@ -178,6 +180,9 @@ export function createEndScreen(opts: {
   playAgain.addEventListener('pointerdown', (e) => e.stopPropagation());
   replay.addEventListener('pointerdown', (e) => e.stopPropagation());
   share.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const menu = el.querySelector<HTMLButtonElement>('#btn-end-menu')!;
+  menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  menu.addEventListener('click', () => opts.onMenu());
   playAgain.addEventListener('click', () => opts.onPlayAgain());
   replay.addEventListener('click', () => opts.onWatchReplay());
 
