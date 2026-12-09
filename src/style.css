@@ -326,6 +326,46 @@ a:focus-visible {
   height: 120px;
 }
 
+/* Wave shading on the flag in hand. The mask is the sprite's own alpha, so the light
+   travels over the cloth and never draws outside the flag. Planted flags are static
+   sprites: this element exists once, not once per planted pin. */
+.pins .current-pin .flag-wave {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(4px 0 48px 1.5px); /* cloth only, not the exposed stick */
+  background: linear-gradient(
+    105deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.24) 44%,
+    rgba(255, 255, 255, 0.06) 52%,
+    rgba(0, 0, 0, 0.14) 60%,
+    transparent 72%
+  );
+  background-repeat: no-repeat;
+  background-size: 260% 100%;
+  -webkit-mask-image: none;
+  mask-image: none;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  mix-blend-mode: soft-light;
+  opacity: 0.75;
+  pointer-events: none;
+  animation: flag-wave 6s ease-in-out infinite alternate;
+}
+
+@keyframes flag-wave {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+
 .pins .current-pin.bounce {
   animation: pin-pop 300ms ease-out;
 }
@@ -397,6 +437,7 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .pins .current-pin.bounce,
   .pins .current-pin.lift,
+  .pins .current-pin .flag-wave,
   .pins .pin.wobble img {
     animation: none; /* the JS guard already skips it; CSS belt for safety */
   }

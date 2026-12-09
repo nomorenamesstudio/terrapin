@@ -1,11 +1,19 @@
-// Toothpick flags in the Atlas look, ported from the owner's mockup: a wooden pick
-// with a pointed tip, cloth drawn in slices with folds. Each flag is rendered ONCE
-// per code onto a canvas (rasterised at a fixed pixel size first: iOS Safari draws
-// garbage when slicing an SVG without pixel size), cached as a data URL, and the DOM
-// pins only ever move — no per-frame redrawing. The folds are static, so there is no
-// motion at all, under prefers-reduced-motion or otherwise (except the guarded
-// miss bounce).
+// Toothpick flags: a round, tapered wooden pick with grain and a needle point, and a
+// woven cloth flag with soft folds, a glued hem at the stick and a contact shadow where
+// it enters the globe. Each flag is rendered ONCE per code onto a canvas (rasterised at
+// a fixed pixel size first: iOS Safari draws garbage when slicing an SVG without pixel
+// size), cached as a data URL, and the DOM pins only ever move — no per-frame redrawing.
+// Planted flags stay static at any count; only the single flag in hand gets a gentle
+// moving sheen, and never under prefers-reduced-motion.
 import type { LonLat, View } from '../types';
+import {
+  CLOTH_H,
+  CLOTH_PAD,
+  PIN_H,
+  TIP_X,
+  renderCloth,
+  woodHalfWidth,
+} from './pinart';
 
 type PinGlobe = {
   getView(): View;
@@ -17,11 +25,10 @@ const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // One base render for every pin; CSS scales it. The tip is at pixel (3, PIN_H).
-const CLOTH_H = 54;
-const PIN_H = 120;
-const TIP_X = 3;
 const RES = 3; // canvas pixels per CSS px: sharp on phone screens
 const SQUARE = ['ch', 'va'];
+const CLOTH_LEFT = TIP_X - 2.15; // the cloth wraps the whole stick at the hoist
+const CLOTH_TOP = 4;
 
 // Planted pin cloth height at a given zoom: readable up close, small when surveying.
 const clothPx = (zoom: number): number => Math.max(10, Math.min(64, 2.8 / zoom));
@@ -50,50 +57,127 @@ function flagRaster(code: string): Promise<HTMLCanvasElement> {
   return done;
 }
 
-// The owner's pin(): wood gradient, pointed tip, cloth sliced with folds and shading.
-function drawPin(x: CanvasRenderingContext2D, raster: HTMLCanvasElement): void {
+// Bake the woven cloth once per flag. The cloth includes its folds, weave, hem and a
+// hue-preserving brightness correction, so drawing it later is a single drawImage.
+function clothCanvas(raster: HTMLCanvasElement): { canvas: HTMLCanvasElement; width: number } {
   const w = Math.round((CLOTH_H * raster.width) / raster.height);
+  const src = raster.getContext('2d')!.getImageData(0, 0, raster.width, raster.height);
+  const art = renderCloth(src, w * RES, (CLOTH_H + CLOTH_PAD) * RES, CLOTH_H * RES, RES);
+  const canvas = document.createElement('canvas');
+  canvas.width = art.width;
+  canvas.height = art.height;
+  const g = canvas.getContext('2d')!;
+  const pixels = g.createImageData(art.width, art.height);
+  pixels.data.set(art.data);
+  g.putImageData(pixels, 0, 0);
+  return { canvas, width: w };
+}
 
+// Rounded, tapered toothpick with longitudinal grain, a soft specular line and a
+// contact shadow where the needle point meets the globe.
+function drawWood(x: CanvasRenderingContext2D): void {
   x.save();
-  x.shadowColor = '#0009';
-  x.shadowBlur = 8 * RES; // shadows ignore the canvas transform
-  x.shadowOffsetX = 4 * RES;
-  x.shadowOffsetY = 5 * RES;
-  const wood = x.createLinearGradient(TIP_X - 3, 0, TIP_X + 3, 0);
-  wood.addColorStop(0, '#8a6234');
-  wood.addColorStop(0.45, '#f0d29b');
-  wood.addColorStop(1, '#a2763f');
-  x.fillStyle = wood;
+  // Offset a touch to the light's cast side, so this reads as a shadow on the globe
+  // rather than a knob on the end of the pick.
+  const ground = x.createRadialGradient(TIP_X + 1.2, PIN_H - 1.4, 0.2, TIP_X + 1.2, PIN_H - 1.4, 6.2);
+  ground.addColorStop(0, 'rgba(0,0,0,0.4)');
+  ground.addColorStop(0.35, 'rgba(0,0,0,0.24)');
+  ground.addColorStop(0.7, 'rgba(0,0,0,0.08)');
+  ground.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = ground;
   x.beginPath();
-  x.moveTo(TIP_X - 3, 1);
-  x.lineTo(TIP_X + 3, 1);
-  x.lineTo(TIP_X + 3, PIN_H - 16);
-  x.lineTo(TIP_X, PIN_H);
-  x.lineTo(TIP_X - 3, PIN_H - 16);
-  x.closePath();
+  x.ellipse(TIP_X + 1.2, PIN_H - 1.4, 6.2, 2.6, 0, 0, Math.PI * 2);
   x.fill();
   x.restore();
 
-  const cloth = document.createElement('canvas');
-  cloth.width = w * RES;
-  cloth.height = (CLOTH_H + 12) * RES;
-  const g = cloth.getContext('2d')!;
-  g.scale(RES, RES);
-  for (let i = 0; i < w; i += 1 / RES) {
-    const t = i / w;
-    const dy = 6 + Math.sin(t * 7.5) * 4.5 * t;
-    const slope = Math.cos(t * 7.5) * Math.min(1, t * 2);
-    g.drawImage(raster, t * raster.width, 0, raster.width / (w * RES), raster.height, i, dy, 1.4 / RES, CLOTH_H);
-    g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = slope > 0 ? `rgba(0,0,0,${0.28 * slope})` : `rgba(255,255,255,${-0.2 * slope})`;
-    g.fillRect(i, dy, 1 / RES, CLOTH_H);
-    g.globalCompositeOperation = 'source-over';
-  }
+  const shaft = new Path2D();
+  shaft.moveTo(TIP_X - woodHalfWidth(0), 0.6);
+  for (let y = 0; y <= PIN_H; y += 0.75) shaft.lineTo(TIP_X - woodHalfWidth(y), y);
+  for (let y = PIN_H; y >= 0; y -= 0.75) shaft.lineTo(TIP_X + woodHalfWidth(y), y);
+  shaft.closePath();
+
+  const wood = x.createLinearGradient(TIP_X - 2.5, 0, TIP_X + 2.5, 0);
+  wood.addColorStop(0, '#4d2f12');
+  wood.addColorStop(0.14, '#8b5a28');
+  wood.addColorStop(0.28, '#c99c5e');
+  wood.addColorStop(0.42, '#e8cd97');
+  wood.addColorStop(0.55, '#d9b579');
+  wood.addColorStop(0.72, '#a97b3e');
+  wood.addColorStop(0.88, '#7a5223');
+  wood.addColorStop(1, '#4a2d10');
+  x.fillStyle = wood;
+  x.fill(shaft);
+
+  // Rounded, slightly darker end grain at the top of the pick.
+  x.beginPath();
+  x.ellipse(TIP_X, 0.9, 2.4, 0.9, 0, 0, Math.PI * 2);
+  x.fillStyle = '#cfaa70';
+  x.fill();
+  x.strokeStyle = 'rgba(66,40,15,0.28)';
+  x.lineWidth = 0.3;
+  x.stroke();
+
   x.save();
-  x.shadowColor = '#0008';
-  x.shadowBlur = 10 * RES;
-  x.shadowOffsetY = 5 * RES;
-  x.drawImage(cloth, TIP_X + 2, 4, w, CLOTH_H + 12);
+  x.clip(shaft);
+  const sheen = x.createLinearGradient(TIP_X - 1.6, 0, TIP_X + 0.2, 0);
+  sheen.addColorStop(0, 'rgba(255,248,224,0)');
+  sheen.addColorStop(0.5, 'rgba(255,248,224,0.22)');
+  sheen.addColorStop(1, 'rgba(255,248,224,0)');
+  x.fillStyle = sheen;
+  x.fillRect(TIP_X - 2.6, 0, 5.2, PIN_H);
+
+  // Grain follows the taper and fades into the point.
+  const lines: [number, number, number, number][] = [
+    [-1.25, 0.4, 0.24, 0.38],
+    [-0.5, 4.1, 0.16, 0.28],
+    [0.15, 1.7, 0.2, 0.32],
+    [1.35, 2.9, 0.26, 0.34],
+  ];
+  for (const [offset, phase, alpha, width] of lines) {
+    x.beginPath();
+    for (let y = 0; y <= PIN_H; y += 1) {
+      const taper = woodHalfWidth(y) / 2.45;
+      const px = TIP_X + offset * taper + Math.sin(y * 0.16 + phase) * 0.26 * taper;
+      if (y === 0) x.moveTo(px, y);
+      else x.lineTo(px, y);
+    }
+    x.strokeStyle = `rgba(78,48,18,${alpha})`;
+    x.lineWidth = width;
+    x.stroke();
+  }
+  // one pale fibre down the lit crest
+  x.beginPath();
+  for (let y = 8; y <= PIN_H - 12; y += 1) {
+    const px = TIP_X - 0.65 + Math.sin(y * 0.11 + 2.4) * 0.2;
+    if (y === 8) x.moveTo(px, y);
+    else x.lineTo(px, y);
+  }
+  x.strokeStyle = 'rgba(255,239,204,0.18)';
+  x.lineWidth = 0.3;
+  x.stroke();
+  x.beginPath();
+  x.ellipse(TIP_X + 0.55, 78, 0.55, 1.7, -0.15, 0, Math.PI * 2);
+  x.strokeStyle = 'rgba(82,50,18,0.22)';
+  x.lineWidth = 0.3;
+  x.stroke();
+  // The last few millimetres are inside the surface: keep the point in shadow.
+  const entering = x.createLinearGradient(0, 108, 0, PIN_H);
+  entering.addColorStop(0, 'rgba(40,24,10,0)');
+  entering.addColorStop(1, 'rgba(40,24,10,0.4)');
+  x.fillStyle = entering;
+  x.fillRect(TIP_X - 3, 108, 6, PIN_H - 108);
+  x.restore();
+}
+
+function drawPin(x: CanvasRenderingContext2D, cloth: HTMLCanvasElement, w: number): void {
+  drawWood(x);
+  // The flag casts a soft shadow on the globe (and on the top of its own stick).
+  x.save();
+  x.shadowColor = 'rgba(0,0,0,0.34)';
+  x.shadowBlur = 5.5 * RES;
+  x.shadowOffsetX = 1.2 * RES;
+  x.shadowOffsetY = 2.2 * RES;
+  x.drawImage(cloth, CLOTH_LEFT, CLOTH_TOP, w, CLOTH_H + CLOTH_PAD);
   x.restore();
 }
 
@@ -102,13 +186,13 @@ function pinUrl(code: string): Promise<string> {
   const cached = pinCache.get(code);
   if (cached) return cached;
   const done = flagRaster(code).then((raster) => {
-    const w = Math.round((CLOTH_H * raster.width) / raster.height);
+    const { canvas: cloth, width: w } = clothCanvas(raster);
     const c = document.createElement('canvas');
     c.width = (w + 6) * RES;
     c.height = PIN_H * RES;
     const x = c.getContext('2d')!;
     x.scale(RES, RES);
-    drawPin(x, raster);
+    drawPin(x, cloth, w);
     return c.toDataURL('image/png');
   });
   pinCache.set(code, done);
@@ -164,6 +248,12 @@ export function createPins(
   current.id = `${prefix}current-pin`;
   current.className = 'current-pin';
   let currentImg: HTMLImageElement | null = null;
+  // A single masked sheen, clipped to this flag's own silhouette. Only the flag in
+  // hand moves; every planted flag stays a static cached sprite.
+  const wave = document.createElement('div');
+  wave.className = 'flag-wave';
+  wave.setAttribute('aria-hidden', 'true');
+  current.append(wave);
   const nameEl = document.createElement('div');
   nameEl.id = `${prefix}flag-name`;
   nameEl.className = 'flag-name';
@@ -181,8 +271,8 @@ export function createPins(
   };
   globe.onReset(clearAll);
 
-  return {
-    setCurrent(code, name) {
+  const api = {
+    setCurrent(code: string | null, name?: string) {
       if (code === null) {
         current.style.display = 'none';
         currentImg?.remove();
@@ -192,12 +282,21 @@ export function createPins(
       }
       // a fresh <img> per flag: no stale raster of the previous flag can linger
       currentImg?.remove();
-      currentImg = mount(code, name ?? '');
-      current.append(currentImg);
+      wave.style.opacity = '0'; // no stale mask while the next flag bakes
+      const img = mount(code, name ?? '');
+      currentImg = img;
+      current.insertBefore(img, wave);
+      void pinUrl(code).then((url) => {
+        if (currentImg !== img) return; // the player already moved on
+        const mask = `url("${url}")`;
+        wave.style.setProperty('-webkit-mask-image', mask);
+        wave.style.setProperty('mask-image', mask);
+        wave.style.opacity = '';
+      });
       current.style.display = '';
       nameEl.textContent = name ?? '';
     },
-    plant(code, at, wobble = false) {
+    plant(code: string, at: LonLat, wobble = false) {
       const el = makePin(code);
       layer.append(el);
       if (wobble && !reducedMotion()) el.classList.add('wobble');
@@ -255,4 +354,10 @@ export function createPins(
       }
     },
   };
+  // Test/dev hook, absent from production: lets a screenshot script plant a dense
+  // cluster without touching the app's own surface.
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
+    (layer as unknown as Record<string, unknown>).__pins = api;
+  }
+  return api;
 }
