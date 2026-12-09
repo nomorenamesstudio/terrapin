@@ -81,38 +81,44 @@ export function createSettingsScreen(opts: {
       </section>
       <section class="settings-group" aria-labelledby="settings-world-label">
         <h2 id="settings-world-label">World view</h2>
-        <div id="settings-extras" class="check-list">
+        <p>Terrapin is a game about maps, not about politics. Borders are contested in many places, and nothing here is meant to take a side or to offend anyone. These are simply the choices that make the game playable, and World view lets you set it up your own way.</p>
+        <h3 id="settings-sovereign-label">Sovereign areas</h3>
+        <p class="settings-hint">The full list is the 193 UN members by default. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
+        <div id="settings-extras" class="check-list" role="group" aria-labelledby="settings-sovereign-label">
           ${EXTRA_CODES.map(
             (code) =>
               `<label><input type="checkbox" value="${code}" /><img class="opt-flag" src="flags/${code.toLowerCase()}.svg" alt="" width="24" height="18" /><span>${EXTRA_LABEL[code]}</span></label>`,
           ).join('')}
         </div>
-        <fieldset id="settings-crimea" class="check-list">
-          <legend>Crimea</legend>
+        <h3 id="settings-crimea-label">Crimea</h3>
+        <div id="settings-crimea" class="check-list" role="radiogroup" aria-labelledby="settings-crimea-label">
           <label><input type="radio" name="crimea" value="ukraine" /><img class="opt-flag" src="flags/ua.svg" alt="" width="24" height="18" /><span>Ukraine</span></label>
           <label><input type="radio" name="crimea" value="russia" /><img class="opt-flag" src="flags/ru.svg" alt="" width="24" height="18" /><span>Russia</span></label>
-        </fieldset>
-      </section>
-      <section class="settings-group" aria-labelledby="settings-map-label">
-        <h2 id="settings-map-label">About the map</h2>
-        <p>The full list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional in World view. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
-        <ul class="sources">
-          <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
-          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen and Cork relief and bathymetry, exaggerated so mountains read.</li>
-          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen and Cork globes reveal.</li>
-          <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
-          <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
-        </ul>
-        <p>Atlas paints the globe with satellite terrain, Low-poly follows the loader, and Cork uses the same carved NOAA relief as Zen.</p>
+        </div>
         <h3>How the disputed places are drawn</h3>
-        <p>Terrapin is a game about maps, not about politics. Borders are contested in many places, and nothing here is meant to take a side or to offend anyone. These are simply the choices that make the game playable, and World view lets you set it up your own way.</p>
         <ul class="exceptions">
-          <li>Crimea is drawn as Ukraine, or as Russia when you choose it in World view.</li>
+          <li>Crimea is drawn as Ukraine, or as Russia when you choose it above.</li>
           <li>The Golan Heights are drawn as Syria; East Jerusalem as Palestine and West Jerusalem as Israel.</li>
           <li>Cyprus is drawn as the whole island; northern Cyprus is not separate.</li>
           <li>Western Sahara is drawn as its own territory, not as part of Morocco.</li>
           <li>Somaliland is drawn as part of Somalia.</li>
           <li>Kashmir is left as Natural Earth draws it.</li>
+        </ul>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-map-label">
+        <h2 id="settings-map-label">About the map</h2>
+        <p>Atlas paints the globe with satellite terrain, Low-poly follows the loader, and Cork uses the same carved NOAA relief as Zen.</p>
+        <ul class="sources">
+          <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
+          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen and Cork relief and bathymetry, exaggerated so mountains read.</li>
+          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen and Cork globes reveal.</li>
+        </ul>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-credits-label">
+        <h2 id="settings-credits-label">Credits</h2>
+        <ul class="sources">
+          <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
+          <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
         </ul>
       </section>
     </div>`;

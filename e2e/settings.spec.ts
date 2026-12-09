@@ -128,7 +128,7 @@ test('the cog opens settings as its own screen: back/Escape close it, focus retu
   await expect(settings).toContainText('Fraunces');
   await expect(settings).toContainText('193 UN members');
   await expect(settings).toContainText('UN members');
-  await expect(settings).toContainText('Vatican City, Palestine, Kosovo and Taiwan');
+  await expect(settings).toContainText('Sovereign areas');
   await expect(settings).toContainText('Crimea is drawn as Ukraine');
   await expect(settings).toContainText(`v${VERSION}`);
   await expect(page.locator('#start-screen')).toHaveAttribute('inert', '');
