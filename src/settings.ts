@@ -1,5 +1,14 @@
-// User choices that outlive a run: UI/globe theme and globe style. Every read is
-// failure-safe and every stored value is validated, so storage can never break the app.
+import {
+  DEFAULT_EXTRAS,
+  parseCrimeaChoice,
+  parseExtras,
+  type CrimeaChoice,
+  type ExtraCode,
+} from './worldview';
+
+// User choices that outlive a run: UI/globe theme, globe style, the optional world
+// view countries and the Crimea choice. Every read is failure-safe and every stored
+// value is validated, so storage can never break the app.
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 export type GlobeStyle = 'atlas' | 'lowpoly';
@@ -10,6 +19,8 @@ export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark']
 export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly'];
 export const THEME_KEY = 'terrapin.theme';
 export const GLOBE_STYLE_KEY = 'terrapin.globeStyle';
+export const EXTRAS_KEY = 'terrapin.extras';
+export const CRIMEA_KEY = 'terrapin.crimea';
 
 export function parseThemeChoice(value: unknown): ThemeChoice {
   return THEME_CHOICES.includes(value as ThemeChoice) ? (value as ThemeChoice) : DEFAULT_THEME;
@@ -55,4 +66,21 @@ export function loadGlobeStyle(): GlobeStyle {
 
 export function saveGlobeStyle(style: GlobeStyle): void {
   write(GLOBE_STYLE_KEY, style);
+}
+
+export function loadExtras(): ExtraCode[] {
+  const raw = read(EXTRAS_KEY);
+  return raw === null ? [...DEFAULT_EXTRAS] : parseExtras(raw);
+}
+
+export function saveExtras(extras: readonly ExtraCode[]): void {
+  write(EXTRAS_KEY, extras.join(','));
+}
+
+export function loadCrimeaChoice(): CrimeaChoice {
+  return parseCrimeaChoice(read(CRIMEA_KEY));
+}
+
+export function saveCrimeaChoice(choice: CrimeaChoice): void {
+  write(CRIMEA_KEY, choice);
 }

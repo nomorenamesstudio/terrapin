@@ -27,19 +27,25 @@ Hard keeps the painted coastlines and terrain; it only drops the country border 
 
 ### Regions
 
-- **Europe** (46)
+- **Europe** (44 by default; 46 with Vatican City and Kosovo)
 - **Africa** (54)
 - **Americas** (35), Central America and the Caribbean included
-- **Asia & Oceania** (63)
-- **World** (197)
+- **Asia & Oceania** (61 by default; 63 with Palestine and Taiwan)
+- **World** (193 by default; 197 with all four extras)
 
-Europe is the default and your choice is remembered. Countries outside the chosen region are grey, and the camera opens on the region. Russia plays in both Europe and Asia & Oceania, so the region lists add up to 198 while the World list has 197 countries.
+Europe is the default and your choice is remembered. Countries outside the chosen region are grey, and the camera opens on the region. Russia plays in both Europe and Asia & Oceania, so the region lists add up to 198 while the full World list has 197 countries.
 
-Best times are kept per region and level on this device.
+### World view
+
+Settings has a **World view** part. The playable list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional checkboxes, all off by default. Crimea is a choice of Ukraine (default) or Russia. Changing either applies straight away.
+
+An unchecked extra is grey land with no flag, is not counted, and a commit there is a miss. It is not merged into a neighbour. Crimea's fill, borders and hit test change together, so what is drawn is always what is judged.
+
+Best times and statistics are kept separately for each set of extras. The old stored bests were set with all four extras on and stay under that set.
 
 ### Share and replay
 
-At the end you get your time, misses and splits at every 10th flag and at the last. **Share** builds a 1080×1350 PNG of the finished run with the time, region, level, misses and seed, plus a link with the seed, level and region. If the browser can share files, you get the native share sheet; otherwise the image downloads and the link is copied. For World, the card uses a flat atlas so all 197 flags fit. **Watch replay** plays the run you just finished back in real time, camera moves and commits included. The replay stays on your device and never travels in a share link.
+At the end you get your time, misses and splits at every 10th flag and at the last. **Share** builds a 1080×1350 PNG of the finished run with the time, region, level, flag count, misses and seed, plus a link with the seed, level, region and extras. A shared link's extras apply to that visit only and are never saved to your settings; the link never carries the Crimea choice. If the browser can share files, you get the native share sheet; otherwise the image downloads and the link is copied. For World, the card uses a flat atlas so all flags fit. **Watch replay** plays the run you just finished back in real time, camera moves and commits included. The replay stays on your device and never travels in a share link.
 
 Every run shuffles a new order. A shared link’s seed seeds the first run only, then leaves the address bar.
 
@@ -75,7 +81,7 @@ The built files live in `public/` and are committed, so you only need these when
 | `npm run data` | Downloads Natural Earth 5.1.2 when it isn’t cached in `.cache/`, then writes `public/data/world.json` with all land, 197 playable countries and the enlarged small-state variants. |
 | `npm run flags` | Copies the 197 flag SVGs from `node_modules/flag-icons` to `public/flags/`. Switzerland and Vatican City use their square variants. |
 | `npm run texture` | Downloads NASA Blue Marble once, then bakes `public/textures/land.jpg` and `ocean.jpg`. |
-| `npm run loader` | Bakes the loading screen’s low-poly globe and the 46 Europe flags it picks from into `public/loader/`, using `public/data/world.json` and `public/flags/`. |
+| `npm run loader` | Bakes the loading screen’s low-poly globe and all 46 Europe flag sprites into `public/loader/`, using `public/data/world.json` and `public/flags/`. Its Europe flag pool follows the active World view, so the optional extras stay hidden by default. |
 
 Run `data`, then `flags`, then `loader`; `texture` is independent. `data` and `texture` need network access on a fresh checkout.
 
@@ -90,7 +96,7 @@ Country shapes, borders and coastlines come from **Natural Earth 5.1.2**. The bu
 
 Detail is picked per country: 10m near Europe and for countries under 30,000 km², 50m for the large ones. Antarctica is dropped.
 
-The playable list is exactly **193 UN members plus Vatican City, Palestine, Kosovo and Taiwan: 197 countries**. No other territory gets a flag; those land masses are drawn grey. A country’s whole geometry counts, overseas parts included: French Guiana is France, Hawaii is the US. Drawing and hit testing use the same polygons, so the shape on screen is the shape that counts.
+The playable list is the **193 UN members by default**. Vatican City, Palestine, Kosovo and Taiwan are optional in Settings, so the full list can reach **197**. No other territory gets a flag; those land masses are drawn grey. An unchecked extra is grey with no flag and a commit there is a miss, not a hit for its neighbour. A country’s whole geometry counts, overseas parts included: French Guiana is France, Hawaii is the US. Drawing and hit testing use the same polygons, so the shape on screen is the shape that counts.
 
 Small states are enlarged on Easy and Medium and true size on Hard. The build grows their main islands toward 30 km across. The enlarged shape is drawn above its neighbours and is what the hit test judges, so it wins where they overlap.
 
@@ -100,7 +106,7 @@ Small states are enlarged on Easy and Medium and true size on Hard. The build gr
 
 | Place | Drawn as | Judged as |
 |---|---|---|
-| Crimea | Ukraine | Ukraine |
+| Crimea | as the World view setting says: Ukraine by default, or Russia | the same |
 | Northern Cyprus | Cyprus, the whole island | Cyprus |
 | Somaliland | Somalia | Somalia |
 | Western Sahara | its own territory, grey because it isn’t playable | no target: a commit there is a miss |
@@ -111,7 +117,7 @@ Small states are enlarged on Easy and Medium and true size on Hard. The build gr
 | Taiwan | Taiwan, its own country | Taiwan |
 | Kashmir | as Natural Earth draws it: the Indian- and Pakistan-administered parts and Aksai Chin as India, Pakistan and China | whichever of those countries is under the pin |
 
-Kosovo is an owner decision, not the UN rule. Kashmir is left as Natural Earth draws it. The `_ukr` and `_pse` files carry the UN position for Crimea, Cyprus, Western Sahara, Somaliland, the Golan and Jerusalem. Taiwan is its own country in the 197 list.
+Kosovo is an owner decision, not the UN rule. Kashmir is left as Natural Earth draws it. The `_ukr` and `_pse` files carry the UN position for Crimea, Cyprus, Western Sahara, Somaliland, the Golan and Jerusalem. Taiwan is its own country when enabled in World view.
 
 ## Privacy
 
@@ -122,8 +128,10 @@ Everything the game remembers sits in `localStorage` on this device:
 - `terrapin.theme` — System, Light or Dark.
 - `terrapin.globeStyle` — Atlas or Low-poly.
 - `terrapin.region` — the last region you picked.
-- `terrapin.best.<level>` for Europe and `terrapin.best.<region>.<level>` for the other regions — your best run for that region and level, including its replay (seed, camera positions, commits and time).
-- `terrapin.stats` — runs started and finished, total misses, and up to 500 finished runs.
+- `terrapin.extras` — the optional World view countries you turned on.
+- `terrapin.crimea` — Ukraine or Russia.
+- `terrapin.best.<level>` for Europe and `terrapin.best.<region>.<level>` for the other regions — bests with all four extras on. Other sets add `.<extras>` to those names; `none` is the default set. Each best includes its replay (seed, camera positions, commits and time).
+- `terrapin.stats` or `terrapin.stats.<extras>` — runs started and finished, total misses, and up to 500 finished runs for that set of extras. The unsuffixed key is the all-four set.
 
 The reset in Statistics clears the history and best times. A blocked or full storage just means the game stops remembering; it never stops a run. When you share, the image and link go to whatever app you pick; the game doesn’t upload them anywhere itself.
 

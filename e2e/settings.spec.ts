@@ -3,14 +3,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
-import { REGION_CODES, REGION_SET } from '../src/regions';
+import { DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { LonLat, WorldData } from '../src/types';
 
 const VERSION = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
 const SEED = 'e2e-settings';
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const easy = regionWorld(world, REGION_SET.europe, true);
-const order = shuffle([...REGION_CODES.europe].sort(), SEED);
+const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
+const easy = regionWorld(world, new Set(EUROPE), true);
+const order = shuffle([...EUROPE].sort(), SEED);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -118,13 +119,14 @@ test('the cog opens settings as its own screen: back/Escape close it, focus retu
   const settings = page.locator('#settings-screen');
   await expect(settings).toBeVisible();
   await expect(settings).toContainText('Settings');
+  await expect(settings).toContainText('World view');
   await expect(settings).toContainText('About the map');
   await expect(settings).toContainText('Natural Earth');
   await expect(settings).toContainText('NASA Blue Marble');
   await expect(settings).toContainText('flag-icons');
   await expect(settings).toContainText('Phosphor');
   await expect(settings).toContainText('Fraunces');
-  await expect(settings).toContainText('197 countries');
+  await expect(settings).toContainText('193 UN members');
   await expect(settings).toContainText('UN members');
   await expect(settings).toContainText('Vatican City, Palestine, Kosovo and Taiwan');
   await expect(settings).toContainText('Crimea is drawn as Ukraine');
@@ -147,6 +149,78 @@ test('the cog opens settings as its own screen: back/Escape close it, focus retu
   await expect(settings).toBeHidden();
   await expect(cog).toBeFocused();
   await expect(page.locator('#start-screen')).not.toHaveAttribute('inert', '');
+});
+
+test('World view checkboxes and the Crimea radio apply live, persist, and keep their own stats', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await resetSettings(page);
+  const state = () => page.evaluate(() => window.__terrapin.state());
+  expect((await state()).total).toBe(EUROPE.length);
+  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.locator('#settings-screen');
+  for (const label of ['Vatican City', 'Palestine', 'Kosovo', 'Taiwan'])
+    await expect(settings.getByLabel(label)).not.toBeChecked();
+  await expect(settings.getByRole('radio', { name: 'Ukraine' })).toBeChecked();
+  await expect(settings.getByRole('radio', { name: 'Russia' })).not.toBeChecked();
+
+  await settings.getByLabel('Vatican City').check();
+  await settings.getByLabel('Kosovo').check();
+  const withBoth = activeCodes('europe', ['VA', 'XK']).length;
+  expect((await state()).total).toBe(withBoth);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#start-foot')).toContainText(`Europe, ${withBoth} flags`);
+
+  await page.reload();
+  await expect(page.locator('#loader')).toHaveCount(0);
+  expect((await state()).total).toBe(withBoth);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('#settings-screen').getByLabel('Vatican City')).toBeChecked();
+  await expect(page.locator('#settings-screen').getByLabel('Kosovo')).toBeChecked();
+
+  await page.locator('#settings-screen').getByLabel('Vatican City').uncheck();
+  await page.locator('#settings-screen').getByLabel('Kosovo').uncheck();
+  await page.locator('#settings-screen').getByRole('radio', { name: 'Russia' }).check();
+  await expect.poll(async () => (await state()).crimea).toBe('russia');
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.crimea'))).toBe('russia');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
+
+  // A new region uses the same extras set; Asia has the other two extras.
+  await page.getByRole('button', { name: 'Asia & Oceania', exact: true }).click();
+  const asiaDefault = activeCodes('asia', DEFAULT_EXTRAS).length;
+  expect((await state()).total).toBe(asiaDefault);
+});
+
+test('a share link applies validated extras to that visit only and never saves them', async ({
+  page,
+}) => {
+  await resetSettings(page);
+  const expected = activeCodes('europe', ['VA', 'XK']).length;
+  await page.goto('/?extras=va,xk&level=easy');
+  await expect(page.locator('#loader')).toHaveCount(0);
+  expect((await page.evaluate(() => window.__terrapin.state())).total).toBe(expected);
+  expect((await page.evaluate(() => window.__terrapin.state())).extras.sort()).toEqual([
+    'VA',
+    'XK',
+  ]);
+  await expect(page.locator('#start-foot')).toContainText(`Europe, ${expected} flags`);
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.extras'))).toBeNull();
+
+  // Bad link values are dropped, never become HTML, and leave the default set.
+  await page.goto('/?extras=' + encodeURIComponent('<img src=x onerror=alert(1)>,ps'));
+  await expect(page.locator('#loader')).toHaveCount(0);
+  expect((await page.evaluate(() => window.__terrapin.state())).extras).toEqual(['PS']);
+  expect(await page.locator('img[src="x"]').count()).toBe(0);
+
+  // Reloading without the parameter returns to the saved (default) set.
+  await page.goto('/?level=easy');
+  await expect(page.locator('#loader')).toHaveCount(0);
+  expect((await page.evaluate(() => window.__terrapin.state())).total).toBe(EUROPE.length);
+  expect((await page.evaluate(() => window.__terrapin.state())).extras).toEqual([]);
 });
 
 test('Theme System follows prefers-color-scheme live; Light and Dark persist across reloads', async ({

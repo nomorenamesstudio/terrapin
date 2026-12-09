@@ -4,12 +4,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
 import { formatTime } from '../src/game/run';
-import { REGION_CODES, REGION_SET } from '../src/regions';
+import { DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-stats';
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const easy = regionWorld(world, REGION_SET.europe, true);
+const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
+const easy = regionWorld(world, new Set(EUROPE), true);
+const DEFAULT_STATS_KEY = 'terrapin.stats.none';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -70,10 +72,10 @@ async function commitOne(page: Page, code: string): Promise<void> {
 }
 
 async function storedStats(page: Page): Promise<Record<string, unknown>> {
-  return page.evaluate(() => {
-    const raw = localStorage.getItem('terrapin.stats');
+  return page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-  });
+  }, DEFAULT_STATS_KEY);
 }
 
 test('the chart button is top left; statistics opens as its own screen, is axe clean in both themes, and closes on Back or Escape', async ({
@@ -130,6 +132,8 @@ test('with data: totals, bests per region and level, a hand-drawn graph with a t
   await page.setViewportSize({ width: 390, height: 844 });
   await resetStorage(page);
   await page.evaluate(() => {
+    // Legacy stats and bests were stored with all four extras on.
+    localStorage.setItem('terrapin.extras', 'va,ps,xk,tw');
     const runs = Array.from({ length: 14 }, (_, i) => ({
       region: 'europe',
       level: 'easy',
@@ -256,7 +260,7 @@ test('a run counts as started, an abandoned one as started only, and replay play
   expect(stats.runs).toEqual([]);
 
   // Finish the second run for real.
-  const order = shuffle([...REGION_CODES.europe].sort(), seed);
+  const order = shuffle([...EUROPE].sort(), seed);
   for (const code of order) await commitOne(page, code);
   await expect(page.locator('#end-screen')).toBeVisible();
   stats = await storedStats(page);

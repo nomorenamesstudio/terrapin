@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { activeWorld, countryAt, regionWorld } from '../src/data/hitTest';
 import { buildCountryMesh } from '../src/globe/mesh';
 import { REGION_CODES, REGION_SET } from '../src/regions';
+import { ALL_EXTRAS, DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { Country, WorldData } from '../src/types';
 
 // The game data is the built file, not source code: this fails until `npm run data` has run.
@@ -206,6 +207,81 @@ describe('countryAt', () => {
     expect(tr.code).toBe('TR');
     expect(tr.playable).toBe(false);
     expect(countryAt(world, [32.85, 39.93])?.playable).toBe(true);
+  });
+});
+
+describe('world view shapes', () => {
+  const EARTH_RADIUS_KM = 6371;
+  const diameterKm = (c: Country) =>
+    2 *
+    Math.sqrt(
+      (geoArea({ type: 'MultiPolygon', coordinates: c.polygons }) * EARTH_RADIUS_KM ** 2) /
+        Math.PI,
+    );
+  const europeNone = regionWorld(
+    world,
+    new Set(activeCodes('europe', DEFAULT_EXTRAS)),
+    true,
+  );
+  const europeAll = regionWorld(world, new Set(activeCodes('europe', ALL_EXTRAS)), true);
+
+  it('builds both sides of the Crimea choice, with the same points judged as Russia', () => {
+    expect(world.crimeaRussia?.map((c) => c.code).sort()).toEqual(['RU', 'UA']);
+    const ukraine = regionWorld(world, new Set(activeCodes('europe', ALL_EXTRAS)), true, 'ukraine');
+    const russia = regionWorld(world, new Set(activeCodes('europe', ALL_EXTRAS)), true, 'russia');
+    for (const p of [
+      [34.1, 44.95], // Crimea
+      [33.52, 44.6], // Sevastopol
+    ] as [number, number][]) {
+      expect(countryAt(ukraine, p)?.code, 'Ukraine').toBe('UA');
+      expect(countryAt(russia, p)?.code, 'Russia').toBe('RU');
+    }
+    // Mainland Ukraine and Russia do not move.
+    expect(countryAt(russia, [30.52, 50.45])?.code).toBe('UA');
+    expect(countryAt(russia, [37.62, 55.75])?.code).toBe('RU');
+    expect(countryAt(ukraine, [37.62, 55.75])?.code).toBe('RU');
+  });
+
+  it('drops Crimea from Ukraine and adds it to Russia as whole polygons, with no internal seam', () => {
+    const ua = world.crimeaRussia!.find((c) => c.code === 'UA')!;
+    const ru = world.crimeaRussia!.find((c) => c.code === 'RU')!;
+    expect(
+      geoContains({ type: 'MultiPolygon', coordinates: ua.polygons }, [34.1, 44.95]),
+    ).toBe(false);
+    expect(
+      geoContains({ type: 'MultiPolygon', coordinates: ru.polygons }, [34.1, 44.95]),
+    ).toBe(true);
+    // A shared edge between two polygons of the same country would draw as a seam.
+    for (const c of [ua, ru]) {
+      const shared = new Map<string, number>();
+      for (const poly of c.polygons)
+        for (const ring of poly)
+          for (let i = 1; i < ring.length; i++) {
+            const a = ring[i - 1];
+            const b = ring[i];
+            const [p, q] = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
+            const key = `${p[0]},${p[1]};${q[0]},${q[1]}`;
+            shared.set(key, (shared.get(key) ?? 0) + 1);
+          }
+      expect([...shared].filter(([, n]) => n > 1)).toEqual([]);
+    }
+  });
+
+  it('has no enlarged Vatican when Vatican City is off, and it never turns into Italy', () => {
+    const off = europeNone.countries.find((c) => c.code === 'VA')!;
+    const on = europeAll.countries.find((c) => c.code === 'VA')!;
+    expect(off.playable).toBe(false);
+    expect(diameterKm(off)).toBeLessThan(30);
+    expect(diameterKm(on)).toBeGreaterThanOrEqual(29.99);
+
+    // The real hole is back in Italy's shape, while the enlarged San Marino hole stays gone.
+    const italy = europeNone.countries.find((c) => c.code === 'IT')!;
+    expect(italy.polygons.some((p) => p.length > 1)).toBe(true);
+    expect(countryAt(europeNone, [12.4534, 41.9029])?.code).toBe('VA'); // not Italy
+    expect(countryAt(europeNone, [12.5503, 41.9029])?.code).toBe('IT');
+    expect(countryAt(europeNone, [12.4473, 43.9361])?.code).toBe('SM');
+    expect(diameterKm(europeNone.countries.find((c) => c.code === 'SM')!)).toBeGreaterThanOrEqual(29.99);
+    expect(countryAt(europeNone, [12.4534, 41.9029])?.playable).toBe(false);
   });
 });
 

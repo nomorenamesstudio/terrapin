@@ -1,5 +1,5 @@
 // The share card: a flat 1080x1350 poster of the finished run. Regions use a globe
-// drawn by a second offscreen renderer; World uses a flat atlas so all 197 flags fit.
+// drawn by a second offscreen renderer; World uses a flat atlas so all active flags fit.
 // The live canvas is never touched and the flags come from the same toothpick rasters
 // the DOM pins use.
 import { formatTime } from '../game/run';
@@ -13,7 +13,7 @@ export const CARD = {
   height: 1350,
   globeHeight: 1000,
 };
-// The World card is a flat atlas, not a globe: every one of the 197 flags has to fit.
+// The World card is a flat atlas, not a globe: every active flag has to fit.
 // The map is a plate carree drawn into this band; the vertical stretch fills the card.
 export const WORLD_MAP = {
   x: 0,
@@ -160,6 +160,7 @@ type CardText = {
   totalMs: number;
   level: Level;
   region: Region;
+  total: number;
   misses: number;
   seed: string;
 };
@@ -173,6 +174,7 @@ export async function buildCard(opts: {
   totalMs: number;
   level: Level;
   region: Region;
+  total: number;
   misses: number;
   seed: string;
 }): Promise<Blob> {
@@ -246,7 +248,7 @@ function drawCardText(x: CanvasRenderingContext2D, opts: CardText): void {
   x.font = '800 140px Fraunces';
   x.fillText(formatTime(opts.totalMs), 60, 1205);
 
-  const level = `${REGION_LABEL[opts.region]} \u00b7 ${LABEL[opts.level]}`;
+  const level = `${REGION_LABEL[opts.region]} \u00b7 ${LABEL[opts.level]} \u00b7 ${opts.total} flags`;
   x.font = '800 36px Figtree';
   x.fillStyle = YELLOW;
   x.fillText(level, 64, 1265);
@@ -261,7 +263,7 @@ function drawCardText(x: CanvasRenderingContext2D, opts: CardText): void {
   x.globalAlpha = 1;
 }
 
-// The World card: the same atlas terrain flattened, with all 197 flags planted small
+// The World card: the same atlas terrain flattened, with all active flags planted small
 // enough to fit. No insets: every flag is on the map.
 async function drawFlatWorld(
   x: CanvasRenderingContext2D,

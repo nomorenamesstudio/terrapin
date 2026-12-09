@@ -7,6 +7,7 @@ import {
   type GlobeStyle,
   type ThemeChoice,
 } from '../settings';
+import { EXTRA_CODES, EXTRA_LABEL, type CrimeaChoice, type ExtraCode } from '../worldview';
 import { createCredit } from './credit';
 import { icon } from './icons';
 
@@ -30,8 +31,12 @@ const STYLE_HINT: Record<GlobeStyle, string> = {
 export function createSettingsScreen(opts: {
   theme: ThemeChoice;
   style: GlobeStyle;
+  extras: ExtraCode[];
+  crimea: CrimeaChoice;
   onTheme(choice: ThemeChoice): void;
   onStyle(style: GlobeStyle): void;
+  onExtras(extras: ExtraCode[]): void;
+  onCrimea(choice: CrimeaChoice): void;
 }): { open(): void; close(): void } {
   const el = document.createElement('div');
   el.id = 'settings-screen';
@@ -65,9 +70,23 @@ export function createSettingsScreen(opts: {
         </div>
         <p id="settings-style-hint" class="settings-hint"></p>
       </section>
+      <section class="settings-group" aria-labelledby="settings-world-label">
+        <h2 id="settings-world-label">World view</h2>
+        <div id="settings-extras" class="check-list">
+          ${EXTRA_CODES.map(
+            (code) =>
+              `<label><input type="checkbox" value="${code}" /><span>${EXTRA_LABEL[code]}</span></label>`,
+          ).join('')}
+        </div>
+        <fieldset id="settings-crimea" class="check-list">
+          <legend>Crimea</legend>
+          <label><input type="radio" name="crimea" value="ukraine" /><span>Ukraine</span></label>
+          <label><input type="radio" name="crimea" value="russia" /><span>Russia</span></label>
+        </fieldset>
+      </section>
       <section class="settings-group" aria-labelledby="settings-map-label">
         <h2 id="settings-map-label">About the map</h2>
-        <p>197 countries: the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan. Borders follow the UN position.</p>
+        <p>The full list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional in World view. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
         <ul class="sources">
           <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
           <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean.</li>
@@ -76,7 +95,7 @@ export function createSettingsScreen(opts: {
         </ul>
         <h3>How the disputed places are drawn</h3>
         <ul class="exceptions">
-          <li>Crimea is drawn as Ukraine.</li>
+          <li>Crimea is drawn as Ukraine, or as Russia when you choose it in World view.</li>
           <li>The Golan Heights are drawn as Syria; East Jerusalem as Palestine and West Jerusalem as Israel.</li>
           <li>Cyprus is drawn as the whole island; northern Cyprus is not separate.</li>
           <li>Western Sahara is drawn as its own territory, not as part of Morocco.</li>
@@ -92,6 +111,8 @@ export function createSettingsScreen(opts: {
   const themeGroup = el.querySelector<HTMLElement>('#settings-theme')!;
   const styleGroup = el.querySelector<HTMLElement>('#settings-style')!;
   const styleHint = el.querySelector<HTMLElement>('#settings-style-hint')!;
+  const extrasGroup = el.querySelector<HTMLElement>('#settings-extras')!;
+  const crimeaGroup = el.querySelector<HTMLElement>('#settings-crimea')!;
   const back = el.querySelector<HTMLButtonElement>('#btn-settings-back')!;
   const startScreen = document.querySelector<HTMLElement>('#start-screen');
 
@@ -101,6 +122,10 @@ export function createSettingsScreen(opts: {
     for (const b of styleGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.style === opts.style));
     styleHint.textContent = STYLE_HINT[opts.style];
+    for (const input of extrasGroup.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+      input.checked = opts.extras.includes(input.value as ExtraCode);
+    for (const input of crimeaGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+      input.checked = input.value === opts.crimea;
   };
   paint();
 
@@ -117,6 +142,22 @@ export function createSettingsScreen(opts: {
     opts.style = btn.dataset.style as GlobeStyle;
     paint();
     opts.onStyle(opts.style);
+  });
+  extrasGroup.addEventListener('change', () => {
+    opts.extras = [...extrasGroup.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+      .filter((input) => input.checked)
+      .map((input) => input.value as ExtraCode);
+    paint();
+    opts.onExtras([...opts.extras]);
+  });
+  crimeaGroup.addEventListener('change', () => {
+    const chosen = [...crimeaGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+      (input) => input.checked,
+    );
+    if (!chosen) return;
+    opts.crimea = chosen.value as CrimeaChoice;
+    paint();
+    opts.onCrimea(opts.crimea);
   });
   back.addEventListener('click', () => close());
   el.addEventListener('pointerdown', (e) => e.stopPropagation());

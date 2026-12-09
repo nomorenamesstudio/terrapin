@@ -8,6 +8,11 @@ export type WorldData = {
   // the same codes in `countries`. Only the measured small states and the hosts whose
   // true-size holes are stale under the enlarged shapes are listed.
   enlargedMicrostates: Country[];
+  // Italy with the Vatican hole kept and the enlarged San Marino hole removed, used
+  // when Vatican City is off while small states stay enlarged.
+  italyKeepVatican?: Country;
+  // The two countries whose shape changes when Crimea is judged as Russia.
+  crimeaRussia?: Country[];
 };
 export type Level = 'easy' | 'medium' | 'hard';
 export type Rules = {

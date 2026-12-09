@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
 import { formatTime } from '../src/game/run';
-import { REGION_CODES, REGION_SET } from '../src/regions';
+import { DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-daily';
@@ -16,8 +16,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const easy = regionWorld(world, REGION_SET.europe, true);
-const order = shuffle([...REGION_CODES.europe].sort(), SEED);
+const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
+const easy = regionWorld(world, new Set(EUROPE), true);
+const order = shuffle([...EUROPE].sort(), SEED);
 
 // A point that the hit test resolves to this code: grid-scan each polygon's bbox.
 type Active = ReturnType<typeof regionWorld>;
@@ -71,7 +72,7 @@ async function commitOne(page: Page, code: string): Promise<void> {
   await page.keyboard.press('Space');
 }
 
-test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, share copies the link, best survives reload, axe clean', async ({
+test('a full 44-flag run: wrong commit +2 s, Enter and Space commit, share copies the link, best survives reload, axe clean', async ({
   page,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -106,7 +107,7 @@ test('a full 46-flag run: wrong commit +2 s, Enter and Space commit, share copie
 
   await expect(page.locator('#end-screen')).toBeVisible();
   const finalState = await page.evaluate(() => window.__terrapin.state());
-  expect(finalState.index).toBe(46);
+  expect(finalState.index).toBe(order.length);
   expect(finalState.misses).toBe(1); // the ocean commit
   expect(finalState.finishedMs).toBeGreaterThan(2000);
   await expect(page.locator('#end-screen')).toContainText(formatTime(finalState.finishedMs));
@@ -156,7 +157,7 @@ test('touch buttons: clicking never commits; Space on a focused button restarts 
   await expect(page.getByRole('button', { name: 'New order' })).toHaveCount(0);
 
   // Space on a focused button activates the button and does not also commit
-  const restartedOrder = shuffle([...REGION_CODES.europe].sort(), s.seed);
+  const restartedOrder = shuffle([...EUROPE].sort(), s.seed);
   await commitOne(page, restartedOrder[0]);
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().index)).toBe(1);
   await page.focus('#btn-restart');
@@ -349,8 +350,9 @@ test('borders and grey land stay cheap at phone size', async ({ page }) => {
   await page.waitForTimeout(300);
   const near = await stats();
   console.log(`near: ${near.calls} draw calls, ${near.triangles} triangles`);
-  // 17 more small states across the world add one visible border cell at this view.
-  expect(near.calls).toBeLessThanOrEqual(62);
+  // Three body groups (shared land, the small-state/Italy group, the Crimea pair) each
+  // contribute one visible border cell at this view, one more than the old two groups.
+  expect(near.calls).toBeLessThanOrEqual(64);
   expect(near.triangles).toBeLessThan(600_000);
 
   await page.evaluate(() => window.__terrapin.setView({ lon: 14.8, lat: 46.1, zoom: 0.03 }));
@@ -478,25 +480,28 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
   expect(started.total).toBe(54);
 });
 
-test('an unknown region falls back to Europe; World starts a 197-flag run', async ({ page }) => {
+test('an unknown region falls back to Europe; World starts a 193-flag run', async ({ page }) => {
   await page.goto('/?region=mars&level=easy');
   await expect(page.locator('#loader')).toHaveCount(0);
   expect(await page.evaluate(() => window.__terrapin.state().region)).toBe('europe');
-  await expect(page.locator('#start-foot')).toContainText('Europe, 46 flags');
+  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
 
   await page.getByRole('button', { name: 'World', exact: true }).click();
-  await expect(page.locator('#start-foot')).toContainText('World, 197 flags');
+  const worldCount = activeCodes('world', DEFAULT_EXTRAS).length;
+  await expect(page.locator('#start-foot')).toContainText(`World, ${worldCount} flags`);
   await page.getByRole('button', { name: 'Start' }).click();
   const state = await page.evaluate(() => window.__terrapin.state());
   expect(state.region).toBe('world');
-  expect(state.total).toBe(197);
+  expect(state.total).toBe(worldCount);
   expect(page.url()).toContain('region=world');
 });
 
-test('best times are per region, and the v1 Europe best still shows', async ({ page }) => {
+test('best times are per region, and the v1 Europe best still shows under all four extras', async ({ page }) => {
   await page.goto('/?level=easy');
   await expect(page.locator('#loader')).toHaveCount(0);
   await page.evaluate(() => {
+    // Every best stored before the World view existed was set with all four extras on.
+    localStorage.setItem('terrapin.extras', 'va,ps,xk,tw');
     const replay = (level: string, region: string, totalMs: number) =>
       JSON.stringify({ v: 1, seed: 's', level, region, totalMs, views: [[0, 15, 52, 1.5]], commits: [] });
     localStorage.setItem(
@@ -522,8 +527,9 @@ test('a World run reaches the end screen with 20 splits, and Share scrolls into 
   page,
 }) => {
   const seed = 'e2e-world';
-  const active = regionWorld(world, REGION_SET.world, true);
-  const worldOrder = shuffle([...REGION_CODES.world].sort(), seed);
+  const worldCodes = activeCodes('world', DEFAULT_EXTRAS);
+  const active = regionWorld(world, new Set(worldCodes), true);
+  const worldOrder = shuffle([...worldCodes].sort(), seed);
   const points = worldOrder.map((code) => interiorIn(active, code));
   await page.goto(`/?seed=${seed}&level=easy&region=world`);
   await expect(page.locator('#loader')).toHaveCount(0);
@@ -536,13 +542,13 @@ test('a World run reaches the end screen with 20 splits, and Share scrolls into 
     }
   }, points);
   await expect(page.locator('#end-screen')).toBeVisible();
-  await expect(page.locator('#end-splits .row')).toHaveCount(20);
-  await expect(page.locator('#end-splits .row').last()).toContainText('197 flags');
+  await expect(page.locator('#end-splits .row')).toHaveCount(Math.ceil(worldCodes.length / 10));
+  await expect(page.locator('#end-splits .row').last()).toContainText(`${worldCodes.length} flags`);
   await page.locator('#btn-end-share').scrollIntoViewIfNeeded();
   await expect(page.locator('#btn-end-share')).toBeInViewport();
 
-  // the same region order plays back and ends with all 197 flags planted
+  // the same region order plays back and ends with all flags planted
   await page.getByRole('button', { name: 'Watch replay' }).click();
   await expect(page.locator('#end-screen')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#pins .pin')).toHaveCount(197);
+  await expect(page.locator('#pins .pin')).toHaveCount(worldCodes.length);
 });

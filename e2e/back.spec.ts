@@ -3,13 +3,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
-import { REGION_CODES, REGION_SET, REGION_START } from '../src/regions';
+import { REGION_START } from '../src/regions';
+import { DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-back';
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const easy = regionWorld(world, REGION_SET.europe, true);
-const order = shuffle([...REGION_CODES.europe].sort(), SEED);
+const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
+const easy = regionWorld(world, new Set(EUROPE), true);
+const order = shuffle([...EUROPE].sort(), SEED);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -156,7 +158,7 @@ test('Leave discards a started run: no best or history, cleared globe, start vie
   expect(await page.evaluate(() => window.__terrapin.view())).toEqual(REGION_START.europe);
 
   const stored = await page.evaluate(() => {
-    const raw = localStorage.getItem('terrapin.stats');
+    const raw = localStorage.getItem('terrapin.stats.none');
     return {
       stats: raw ? (JSON.parse(raw) as Record<string, unknown>) : null,
       best: localStorage.getItem('terrapin.best.easy'),
@@ -190,7 +192,7 @@ test('Leave during the count-in cancels it, so no run starts later', async ({ pa
   await expect(page.locator('#hud')).toBeHidden();
   await expect(page.locator('#start-screen')).toBeVisible();
   expect(await page.evaluate(() => window.__terrapin.state().index)).toBe(-1);
-  const stats = await page.evaluate(() => localStorage.getItem('terrapin.stats'));
+  const stats = await page.evaluate(() => localStorage.getItem('terrapin.stats.none'));
   expect(stats).toBeNull(); // the count-in never started a run
 });
 
