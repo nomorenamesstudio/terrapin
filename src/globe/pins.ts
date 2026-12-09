@@ -123,17 +123,23 @@ export function pinImage(code: string): Promise<string> {
 // Design-space geometry of one pin, so the card can place its tip exactly.
 export const PIN = { tipX: TIP_X, height: PIN_H, clothHeight: CLOTH_H } as const;
 
-export function createPins(globe: PinGlobe): {
+export function createPins(
+  globe: PinGlobe,
+  opts: { root?: HTMLElement; idPrefix?: string } = {},
+): {
   setCurrent(code: string | null, name?: string): void;
-  plant(code: string, at: LonLat): void;
+  plant(code: string, at: LonLat, wobble?: boolean): void;
   bounce(): void;
+  lift(): void;
   clear(): void;
   update(): void;
   count(): number;
 } {
-  const root = document.querySelector<HTMLElement>('#app')!;
+  const root = opts.root ?? document.querySelector<HTMLElement>('#app')!;
+  const prefix = opts.idPrefix ?? '';
   const layer = document.createElement('div');
-  layer.id = 'pins';
+  layer.id = `${prefix}pins`;
+  layer.className = 'pins';
   root.append(layer);
 
   const mount = (code: string, alt: string): HTMLImageElement => {
@@ -155,10 +161,12 @@ export function createPins(globe: PinGlobe): {
 
   // The flag in hand: the same toothpick at full size, tip pointing at the dot.
   const current = document.createElement('div');
-  current.id = 'current-pin';
+  current.id = `${prefix}current-pin`;
+  current.className = 'current-pin';
   let currentImg: HTMLImageElement | null = null;
   const nameEl = document.createElement('div');
-  nameEl.id = 'flag-name';
+  nameEl.id = `${prefix}flag-name`;
+  nameEl.className = 'flag-name';
   layer.append(current, nameEl);
 
   const planted: { at: LonLat; el: HTMLElement }[] = [];
@@ -189,9 +197,10 @@ export function createPins(globe: PinGlobe): {
       current.style.display = '';
       nameEl.textContent = name ?? '';
     },
-    plant(code, at) {
+    plant(code, at, wobble = false) {
       const el = makePin(code);
       layer.append(el);
+      if (wobble && !reducedMotion()) el.classList.add('wobble');
       planted.push({ at, el });
     },
     bounce() {
@@ -199,6 +208,13 @@ export function createPins(globe: PinGlobe): {
       current.classList.remove('bounce');
       void current.offsetWidth; // restart the CSS animation
       current.classList.add('bounce');
+    },
+    lift() {
+      // Zen's miss: the flag rises and settles back, never leaving the dot.
+      if (reducedMotion()) return;
+      current.classList.remove('lift');
+      void current.offsetWidth;
+      current.classList.add('lift');
     },
     clear: clearAll,
     count() {

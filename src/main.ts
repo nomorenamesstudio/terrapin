@@ -13,14 +13,18 @@ import {
   loadCrimeaChoice,
   loadExtras,
   loadGlobeStyle,
+  loadModeChoice,
   loadThemeChoice,
+  loadZenMuted,
   resolveTheme,
   saveCrimeaChoice,
   saveExtras,
   saveGlobeStyle,
+  saveModeChoice,
   saveThemeChoice,
 } from './settings';
-import type { GlobeStyle, ThemeChoice } from './settings';
+import type { GlobeStyle, ModeChoice, ThemeChoice, ZenLevel } from './settings';
+import type { ZenSession } from './zen/play';
 import type { Country, Level, View } from './types';
 import { REGION_LABEL, REGION_START } from './regions';
 import type { Region } from './regions';
@@ -48,6 +52,10 @@ async function main(): Promise<void> {
   );
 
   const params = parseParams(location.search);
+  // A share link is always a Speedrun: the remembered mode never changes what a
+  // shared seed opens, and the link itself carries no mode.
+  let mode: ModeChoice = params.seed !== null ? 'speedrun' : loadModeChoice();
+  let zenLevel: ZenLevel = 'easy';
   let level = params.level;
   let region: Region = params.region ?? loadRegion() ?? 'europe';
   let extras: ExtraCode[] = params.extras ?? loadExtras();
@@ -105,16 +113,30 @@ async function main(): Promise<void> {
     onLeave: () => leave(),
   });
   const startScreen = createStartScreen({
+    mode,
     level,
+    zenLevel,
     region,
     bestText: (r, l) => {
       const best = loadBest(r, l, extras);
       return best ? formatTime(best.totalMs) : null;
     },
     countFor: (r) => activeCodes(r, extras).length,
+    onChooseMode: (next) => {
+      mode = next;
+      saveModeChoice(next);
+      startScreen.refresh();
+    },
     onChooseLevel: chooseLevel,
+    onChooseZenLevel: (next) => {
+      zenLevel = next;
+      startScreen.refresh();
+    },
     onChooseRegion: chooseRegion,
-    onStart: start,
+    onStart: () => {
+      if (mode === 'zen') void startZen();
+      else start();
+    },
     onOpenSettings: openSettings,
     onOpenStats: openStats,
   });
@@ -210,6 +232,8 @@ async function main(): Promise<void> {
 
   let run: RunState | null = null;
   let recorder = createRecorder();
+  let zenSession: ZenSession | null = null;
+  let zenStarting = false;
 
   // Replay playback: a real-time walk through the recorded views and commits. The
   // player's input is ignored throughout; no best, seed or URL is touched.
@@ -342,6 +366,62 @@ async function main(): Promise<void> {
     globe.reset(); // clears fills, planted flags and restores the start view
     globe.render();
     pins.update();
+    startScreen.refresh();
+    startScreen.show();
+    document.querySelector<HTMLElement>('#btn-start')?.focus();
+  }
+
+  function showZenLoading(): HTMLElement {
+    const el = document.createElement('div');
+    el.id = 'zen-loading';
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Preparing Zen');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML =
+      '<div class="zen-loading-inner"><span class="zen-loading-glow" aria-hidden="true"></span><p>Preparing the cork globe\u2026</p></div>';
+    document.body.append(el);
+    return el;
+  }
+
+  async function startZen(): Promise<void> {
+    if (zenStarting || zenSession) return;
+    zenStarting = true;
+    startScreen.notice(null);
+    startScreen.hide();
+    app.inert = true;
+    const loading = showZenLoading();
+    try {
+      const { createZenSession } = await import('./zen/play');
+      const session = await createZenSession({
+        data,
+        geometry,
+        region,
+        level: zenLevel,
+        extras,
+        crimea,
+        muted: loadZenMuted(),
+        onExit: exitZen,
+      });
+      zenSession = session;
+      loading.remove();
+    } catch (error) {
+      console.error(error);
+      loading.remove();
+      zenSession = null;
+      app.inert = false;
+      startScreen.show();
+      startScreen.refresh();
+      startScreen.notice('Zen could not load. Speedrun is ready.');
+      document.querySelector<HTMLElement>('#btn-start')?.focus();
+    } finally {
+      zenStarting = false;
+    }
+  }
+
+  // The Zen session has already disposed its WebGL context, sound and listeners.
+  function exitZen(): void {
+    zenSession = null;
+    app.inert = false;
     startScreen.refresh();
     startScreen.show();
     document.querySelector<HTMLElement>('#btn-start')?.focus();

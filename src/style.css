@@ -275,7 +275,7 @@ a:focus-visible {
 
 /* ---- pins ---- */
 
-#pins {
+.pins {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -286,7 +286,7 @@ a:focus-visible {
    edge, at the bottom edge. update() translates by (x-3, y-120) so the tip lands
    exactly on the projected point, and the fixed origin keeps it planted while
    scaling. */
-#pins .pin {
+.pins .pin {
   position: absolute;
   left: 0;
   top: 0;
@@ -294,12 +294,17 @@ a:focus-visible {
   z-index: 1;
 }
 
-#pins .pin img {
+.pins .pin img {
   display: block;
   height: 120px; /* the canvas is 3x; width follows */
 }
 
-#pins #current-pin {
+.pins .pin.wobble img {
+  transform-origin: 3px 120px;
+  animation: pin-wobble 520ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.pins .current-pin {
   position: absolute;
   left: 50%;
   top: calc(50% - 126px); /* the 120 px pick, tip 2 px clear above the dot */
@@ -307,17 +312,21 @@ a:focus-visible {
   z-index: 5;
 }
 
-#pins #current-pin img {
+.pins .current-pin img {
   display: block;
   height: 120px;
 }
 
-#pins #current-pin.bounce {
+.pins .current-pin.bounce {
   animation: pin-pop 300ms ease-out;
 }
 
+.pins .current-pin.lift {
+  animation: pin-lift 650ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
 /* The name floats above the flag in hand, but planted flags must never cover it. */
-#flag-name {
+.flag-name {
   position: absolute;
   left: 0;
   right: 0;
@@ -346,8 +355,40 @@ a:focus-visible {
   }
 }
 
+@keyframes pin-wobble {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(-2.4deg);
+  }
+  42% {
+    transform: rotate(1.8deg);
+  }
+  66% {
+    transform: rotate(-0.9deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes pin-lift {
+  0% {
+    transform: translateY(0);
+  }
+  38% {
+    transform: translateY(-16px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  #pins #current-pin.bounce {
+  .pins .current-pin.bounce,
+  .pins .current-pin.lift,
+  .pins .pin.wobble img {
     animation: none; /* the JS guard already skips it; CSS belt for safety */
   }
 }
@@ -385,10 +426,21 @@ a:focus-visible {
   padding: 0 32px;
 }
 
+/* The start screen scrolls inside the sheet on a short phone, never the page. */
+#start-screen .sheet {
+  height: 100%;
+  overflow-y: auto;
+  justify-content: safe center;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
 /* Start: title, three level tiles, one explanatory line, primary Start. */
 
 #start-title {
-  margin: 0 0 40px;
+  margin: 0 0 28px;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 56px;
@@ -397,10 +449,57 @@ a:focus-visible {
   text-align: center;
 }
 
+#start-modes {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+#start-modes button {
+  min-height: var(--tap);
+  padding: 0 22px;
+  border: 1.5px solid transparent;
+  border-radius: 22px;
+  color: var(--c-cream);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  opacity: 0.6;
+}
+
+#start-modes button[aria-pressed='true'] {
+  border-color: var(--c-accent-ink);
+  color: var(--c-accent-ink);
+  opacity: 1;
+}
+
 #start-levels {
   display: flex;
   justify-content: center;
   gap: 8px;
+}
+
+#start-levels [data-mode-levels] {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+#start-levels [data-mode-levels][hidden] {
+  display: none;
+}
+
+#start-notice {
+  margin: 12px 0 0;
+  text-align: center;
+  color: var(--c-accent-ink);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+#start-notice[hidden] {
+  display: none;
 }
 
 /* Five regions in two wrapped rows, still 44 px touch targets on a 390 px phone. */
@@ -912,4 +1011,82 @@ a:focus-visible {
 .stats-warning {
   margin: 0 0 8px;
   font-weight: 600;
+}
+
+/* Zen's calm loading screen, shown only between choosing Zen and the ready globe. */
+#zen-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 44%, #3a2a1d 0%, #21160f 45%, #0c0806 100%);
+  color: #f3e3c8;
+  font-family: var(--font-body);
+  text-align: center;
+  padding: 24px;
+}
+
+.zen-loading-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.zen-loading-inner p {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+.zen-loading-glow {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(243, 227, 200, 0.55);
+  background: radial-gradient(circle at 38% 32%, #e6d0ae, #6f5638 65%, #2a1d12);
+  animation: zen-loading-breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes zen-loading-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zen-loading-glow {
+    animation: none;
+  }
+}
+
+/* Small phones: keep the three Speedrun tiles inside the sheet and let the start
+   screen scroll vertically rather than clip the Start button. */
+@media (max-width: 360px) {
+  #start-screen .sheet {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  #start-title {
+    margin-bottom: 24px;
+    font-size: 48px;
+  }
+
+  #start-levels button {
+    width: 82px;
+    font-size: 15px;
+  }
+
+  #start-hint {
+    margin: 12px 0 24px;
+  }
 }

@@ -2,33 +2,28 @@
   --zen-ink: #1a1008;
   --zen-cream: #f3e3c8;
   --zen-dot: #f6ead0;
-  color-scheme: dark;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  height: 100%;
+#zen-root {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
   overflow: hidden;
+  outline: none;
   background:
     radial-gradient(circle at 50% 42%, #3a2a1d 0%, #21160f 45%, #0c0806 100%);
   color: var(--zen-cream);
   font-family: 'Figtree', system-ui, sans-serif;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-#app {
-  position: fixed;
-  inset: 0;
-  touch-action: none;
+#zen-root[hidden] {
+  display: none;
 }
 
-#globe {
+#zen-globe {
   display: block;
   width: 100%;
   height: 100%;
@@ -37,7 +32,21 @@ body {
   z-index: 0;
 }
 
-#dot {
+#zen-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    circle at 50% 47%,
+    transparent 42%,
+    rgba(10, 7, 4, 0.16) 72%,
+    rgba(8, 5, 3, 0.58) 100%
+  );
+}
+
+#zen-dot {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -53,52 +62,219 @@ body {
   z-index: 2;
 }
 
-#app::after {
-  content: '';
+#zen-hud {
   position: absolute;
   inset: 0;
+  z-index: 7;
   pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(
-    circle at 50% 47%,
-    transparent 42%,
-    rgba(10, 7, 4, 0.18) 72%,
-    rgba(8, 5, 3, 0.62) 100%
-  );
 }
 
-#status {
+#zen-hud[hidden] {
+  display: none;
+}
+
+#zen-back,
+#zen-mute {
   position: absolute;
-  left: 50%;
-  bottom: max(22px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(20, 13, 8, 0.55);
-  color: rgba(243, 227, 200, 0.7);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  pointer-events: none;
-  transition: opacity 200ms ease;
-  z-index: 2;
-}
-
-#status.named {
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(20, 13, 8, 0.66);
   color: var(--zen-cream);
 }
 
-#title {
+#zen-back {
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+}
+
+#zen-mute {
+  right: calc(env(safe-area-inset-right, 0px) + 16px);
+}
+
+#zen-mute[aria-pressed='true'] {
+  color: rgba(243, 227, 200, 0.55);
+}
+
+#zen-top {
   position: absolute;
-  left: 50%;
-  top: max(18px, env(safe-area-inset-top));
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  text-align: center;
+}
+
+#zen-count {
+  display: inline-block;
   font-family: 'Fraunces', Georgia, serif;
   font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(243, 227, 200, 0.45);
-  pointer-events: none;
-  z-index: 2;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 0 4px #000, 0 0 14px #000;
+}
+
+#zen-restart {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  height: 44px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  border-radius: 30px;
+  border: 1.5px solid rgba(243, 227, 200, 0.7);
+  background: rgba(20, 13, 8, 0.62);
+  color: var(--zen-cream);
+  font-family: 'Figtree', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+#zen-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 22px);
+  text-align: center;
+  color: var(--zen-cream);
+  font-family: 'Figtree', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.3;
+  min-height: 1.3em;
+  padding: 0 24px;
+  text-shadow: 0 0 4px #000, 0 0 14px #000;
+}
+
+#zen-root .ph {
+  width: 20px;
+  height: 20px;
+}
+
+#zen-end {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--zen-cream);
+  font-family: 'Figtree', system-ui, sans-serif;
+}
+
+#zen-end[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+#zen-end::backdrop {
+  background: rgba(8, 5, 4, 0.42);
+}
+
+#zen-end .zen-end-sheet {
+  width: min(440px, 100%);
+  padding: 28px 28px calc(env(safe-area-inset-bottom, 0px) + 28px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  border-radius: 28px 28px 0 0;
+  background: linear-gradient(
+    to top,
+    rgba(12, 8, 6, 0.96) 0%,
+    rgba(12, 8, 6, 0.86) 62%,
+    rgba(12, 8, 6, 0.4) 100%
+  );
+}
+
+#zen-end h2 {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+#zen-end p {
+  margin: 0 0 8px;
+  color: rgba(243, 227, 200, 0.78);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+#zen-end .go,
+#zen-end .quiet {
+  width: min(260px, 100%);
+  margin: 0;
+}
+
+#zen-reset-dialog {
+  width: min(320px, calc(100vw - 48px));
+  padding: 0;
+  border: 1.5px solid rgba(243, 227, 200, 0.22);
+  border-radius: 24px;
+  background: #21160f;
+  color: var(--zen-cream);
+  font-family: 'Figtree', system-ui, sans-serif;
+}
+
+#zen-reset-dialog::backdrop {
+  background: rgba(8, 5, 3, 0.8);
+}
+
+.zen-reset-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px 24px 24px;
+  text-align: center;
+}
+
+.zen-reset-panel h2 {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.zen-reset-panel p {
+  margin: 0 0 8px;
+  color: rgba(243, 227, 200, 0.78);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.zen-reset-panel .go,
+.zen-reset-panel .quiet {
+  width: 100%;
+  margin: 0;
+}
+
+#zen-root .quiet {
+  border-color: rgba(243, 227, 200, 0.8);
+  color: var(--zen-cream);
+}
+
+#zen-root .quiet.danger {
+  border-color: #ff5d8f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #zen-root *,
+  #zen-reset-dialog * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

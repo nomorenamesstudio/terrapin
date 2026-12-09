@@ -4,6 +4,7 @@ import { formatTime, splitFlagCount } from '../game/run';
 import { REGION_LABEL, REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
+import type { ModeChoice, ZenLevel } from '../settings';
 import { icon } from './icons';
 import { createCredit } from './credit';
 import { downloadBlob } from './share';
@@ -15,18 +16,28 @@ const HINT: Record<Level, string> = {
   medium: 'Borders shown, no names',
   hard: 'No names, no borders, true-size microstates',
 };
+const ZEN_LEVELS: ZenLevel[] = ['easy', 'normal'];
+const ZEN_LABEL: Record<ZenLevel, string> = { easy: 'Easy', normal: 'Normal' };
+const ZEN_HINT: Record<ZenLevel, string> = {
+  easy: 'Flag with the country name',
+  normal: 'Flag only',
+};
 
 export function createStartScreen(opts: {
+  mode: ModeChoice;
   level: Level;
+  zenLevel: ZenLevel;
   region: Region;
   bestText(region: Region, level: Level): string | null;
   countFor(region: Region): number;
+  onChooseMode(mode: ModeChoice): void;
   onChooseLevel(level: Level): void;
+  onChooseZenLevel(level: ZenLevel): void;
   onChooseRegion(region: Region): void;
   onStart(): void;
   onOpenSettings(): void;
   onOpenStats(): void;
-}): { show(): void; hide(): void; refresh(): void } {
+}): { show(): void; hide(): void; refresh(): void; notice(text: string | null): void } {
   const app = document.querySelector<HTMLElement>('#app')!;
   const el = document.createElement('div');
   el.id = 'start-screen';
@@ -39,6 +50,10 @@ export function createStartScreen(opts: {
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
+      <div id="start-modes" role="group" aria-label="Mode">
+        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">Speedrun</button>
+        <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">Zen</button>
+      </div>
       <div id="start-regions" role="group" aria-label="Region">
         ${REGION_ORDER.map(
           (r) =>
@@ -46,27 +61,52 @@ export function createStartScreen(opts: {
         ).join('')}
       </div>
       <div id="start-levels" role="group" aria-label="Difficulty">
-        ${LEVELS.map(
-          (l) =>
-            `<button type="button" data-level="${l}" aria-pressed="${l === opts.level}">${icon(l)}<span>${LABEL[l]}</span></button>`,
-        ).join('')}
+        <span data-mode-levels="speedrun">
+          ${LEVELS.map(
+            (l) =>
+              `<button type="button" data-level="${l}" aria-pressed="${l === opts.level}">${icon(l)}<span>${LABEL[l]}</span></button>`,
+          ).join('')}
+        </span>
+        <span data-mode-levels="zen" hidden>
+          ${ZEN_LEVELS.map(
+            (l) =>
+              `<button type="button" data-zen-level="${l}" aria-pressed="${l === opts.zenLevel}">${icon(l === 'easy' ? 'easy' : 'medium')}<span>${ZEN_LABEL[l]}</span></button>`,
+          ).join('')}
+        </span>
       </div>
       <p id="start-hint"></p>
       <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
       <p id="start-foot"></p>
+      <p id="start-notice" role="status" hidden></p>
     </div>`;
   app.append(el);
   el.querySelector('.sheet')!.append(createCredit('start-credit'));
 
+  let currentMode = opts.mode;
   let currentRegion = opts.region;
   let currentLevel = opts.level;
+  let currentZenLevel = opts.zenLevel;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
   const foot = el.querySelector<HTMLElement>('#start-foot')!;
+  const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
 
   const paint = (): void => {
-    hint.textContent = HINT[currentLevel];
-    const bestText = opts.bestText(currentRegion, currentLevel);
+    for (const b of el.querySelectorAll<HTMLElement>('#start-modes button'))
+      b.setAttribute('aria-pressed', String(b.dataset.mode === currentMode));
+    for (const span of el.querySelectorAll<HTMLElement>('[data-mode-levels]'))
+      span.hidden = span.dataset.modeLevels !== currentMode;
+    for (const b of el.querySelectorAll<HTMLElement>('button[data-level]'))
+      b.setAttribute('aria-pressed', String(b.dataset.level === currentLevel));
+    for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
+      b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
+    hint.textContent =
+      currentMode === 'zen' ? ZEN_HINT[currentZenLevel] : HINT[currentLevel];
     const count = opts.countFor(currentRegion);
+    if (currentMode === 'zen') {
+      foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`;
+      return;
+    }
+    const bestText = opts.bestText(currentRegion, currentLevel);
     foot.textContent = bestText
       ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
       : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`;
@@ -78,6 +118,14 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b === pressed));
   };
 
+  el.querySelector('#start-modes')!.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-mode]');
+    if (!btn) return;
+    currentMode = (btn as HTMLElement).dataset.mode as ModeChoice;
+    noticeEl.hidden = true;
+    paint();
+    opts.onChooseMode(currentMode);
+  });
   el.querySelector('#start-regions')!.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest('button[data-region]');
     if (!btn) return;
@@ -87,10 +135,17 @@ export function createStartScreen(opts: {
     opts.onChooseRegion(currentRegion);
   });
   el.querySelector('#start-levels')!.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest('button[data-level]');
+    const target = e.target as HTMLElement;
+    const zenBtn = target.closest('button[data-zen-level]');
+    if (zenBtn) {
+      currentZenLevel = (zenBtn as HTMLElement).dataset.zenLevel as ZenLevel;
+      paint();
+      opts.onChooseZenLevel(currentZenLevel);
+      return;
+    }
+    const btn = target.closest('button[data-level]');
     if (!btn) return;
     currentLevel = (btn as HTMLElement).dataset.level as Level;
-    press('button[data-level]', btn);
     paint();
     opts.onChooseLevel(currentLevel);
   });
@@ -112,6 +167,10 @@ export function createStartScreen(opts: {
       el.hidden = true;
     },
     refresh: paint,
+    notice(text: string | null): void {
+      noticeEl.hidden = text === null;
+      noticeEl.textContent = text ?? '';
+    },
   };
 }
 

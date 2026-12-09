@@ -21,6 +21,7 @@ import type { HeightField } from './height';
 import { paintReveal, revealRadius } from './paint';
 import type { PaintReveal } from './paint';
 import type { Country, LonLat, View } from '../types';
+import type { CrimeaChoice } from '../worldview';
 
 const SEGMENTS = 768;
 const RINGS = 384;
@@ -126,10 +127,14 @@ export type ZenGlobe = {
   getView(): View;
   paint(code: string, pin: LonLat): void;
   finishPaint(): void;
+  reset(): void;
   surfaceHeight(lon: number, lat: number): number;
   elevationAt(lon: number, lat: number): number;
   cameraDistance(): number;
+  painted(): number;
+  project(p: LonLat): { x: number; y: number; visible: boolean };
   render(): void;
+  onReset(cb: () => void): void;
   stats(): { renderer: string; triangles: number; calls: number; textures: number };
   dispose(): void;
 };
@@ -138,6 +143,7 @@ export async function createZenGlobe(
   canvas: HTMLCanvasElement,
   countries: Country[],
   prepared: PreparedGeometry,
+  opts: { crimea?: CrimeaChoice; vatican?: boolean } = {},
 ): Promise<ZenGlobe> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -151,17 +157,28 @@ export async function createZenGlobe(
   const camera = new THREE.PerspectiveCamera(60, 1, 0.001, 10);
   camera.up.set(0, 1, 0);
 
-  const [heightBitmap, normalBitmap, paintBitmap] = await Promise.all([
-    bitmapOf(ZEN_HEIGHT_URL),
-    bitmapOf(ZEN_NORMAL_URL),
-    bitmapOf(ZEN_PAINT_URL),
-  ]);
-  const heightCanvas = canvasFromBitmap(heightBitmap);
-  const field = fieldFromCanvas(heightCanvas);
-  const heightTexture = textureOf(heightCanvas, THREE.NoColorSpace, true);
-  const normalTexture = textureOf(canvasFromBitmap(normalBitmap), THREE.NoColorSpace, true);
-  const paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
-  paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  let field: HeightField;
+  let heightTexture: THREE.Texture;
+  let normalTexture: THREE.Texture;
+  let paintTexture: THREE.Texture;
+  try {
+    const [heightBitmap, normalBitmap, paintBitmap] = await Promise.all([
+      bitmapOf(ZEN_HEIGHT_URL),
+      bitmapOf(ZEN_NORMAL_URL),
+      bitmapOf(ZEN_PAINT_URL),
+    ]);
+    const heightCanvas = canvasFromBitmap(heightBitmap);
+    field = fieldFromCanvas(heightCanvas);
+    heightTexture = textureOf(heightCanvas, THREE.NoColorSpace, true);
+    normalTexture = textureOf(canvasFromBitmap(normalBitmap), THREE.NoColorSpace, true);
+    paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
+    paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  } catch (error) {
+    // A failed texture fetch must not leave a live WebGL context behind.
+    renderer.forceContextLoss();
+    renderer.dispose();
+    throw error;
+  }
 
   // Screen-space country id. One pixel per drawing-buffer pixel, nearest sampled,
   // rendered without multisampling so the mask has hard edges.
@@ -206,12 +223,24 @@ export async function createZenGlobe(
     side: THREE.FrontSide,
   });
   const idScene = new THREE.Scene();
-  const idGeometries = [prepared.land, prepared.micro.enlarged, prepared.crimea.ukraine].map((group) => {
+  const idGroup = (group: CountryGroup): { geometry: THREE.BufferGeometry; mesh: THREE.Mesh } => {
     const geometry = idGeometry(group, field, idByCode);
     const mesh = new THREE.Mesh(geometry, idMaterial);
     idScene.add(mesh);
-    return geometry;
-  });
+    return { geometry, mesh };
+  };
+  const idLand = idGroup(prepared.land);
+  const idMicroEnlarged = idGroup(prepared.micro.enlarged);
+  const idMicroWithoutVa = idGroup(prepared.micro.withoutVa);
+  const idUkraine = idGroup(prepared.crimea.ukraine);
+  const idRussia = idGroup(prepared.crimea.russia);
+  const idGeometries = [
+    idLand.geometry,
+    idMicroEnlarged.geometry,
+    idMicroWithoutVa.geometry,
+    idUkraine.geometry,
+    idRussia.geometry,
+  ];
 
   const materials = createZenMaterials(
     heightTexture,
@@ -231,6 +260,15 @@ export async function createZenGlobe(
   let idDirty = true;
   let lastW = 0;
   let lastH = 0;
+  const vatican = opts.vatican ?? true;
+  const crimea: CrimeaChoice = opts.crimea ?? 'ukraine';
+
+  // The id pass follows the same shape choices as the hit test: enlarged microstates
+  // with or without the enlarged Vatican, and the Ukraine or Russia Crimea pair.
+  idMicroEnlarged.mesh.visible = vatican;
+  idMicroWithoutVa.mesh.visible = !vatican;
+  idUkraine.mesh.visible = crimea === 'ukraine';
+  idRussia.mesh.visible = crimea === 'russia';
 
   const writeState = (code: string, radius: number, wet: number): void => {
     const id = idByCode.get(code);
@@ -329,6 +367,7 @@ export async function createZenGlobe(
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
+  const resetCallbacks: (() => void)[] = [];
 
   return {
     setView(v: View): void {
@@ -375,6 +414,15 @@ export async function createZenGlobe(
       active.clear();
       dirty = true;
     },
+    reset(): void {
+      paints.clear();
+      active.clear();
+      stateData.fill(0);
+      stateTexture.needsUpdate = true;
+      dirty = true;
+      idDirty = true;
+      for (const cb of resetCallbacks) cb();
+    },
     surfaceHeight(lon: number, lat: number): number {
       return surfaceRadius(heightAt(field, lon, lat));
     },
@@ -384,9 +432,26 @@ export async function createZenGlobe(
     cameraDistance(): number {
       return camera.position.length();
     },
+    painted(): number {
+      return paints.size;
+    },
+    project(p: LonLat): { x: number; y: number; visible: boolean } {
+      const r = surfaceRadius(heightAt(field, p[0], p[1]));
+      const dir = lonLatToVec(p);
+      const visible = dir[0] * camera.position.x + dir[1] * camera.position.y + dir[2] * camera.position.z > r;
+      const v = new THREE.Vector3(dir[0] * r, dir[1] * r, dir[2] * r).project(camera);
+      return {
+        x: ((v.x + 1) / 2) * canvas.clientWidth,
+        y: ((1 - v.y) / 2) * canvas.clientHeight,
+        visible: visible && v.z < 1,
+      };
+    },
     render(): void {
       dirty = true;
       renderFrame();
+    },
+    onReset(cb: () => void): void {
+      resetCallbacks.push(cb);
     },
     stats(): { renderer: string; triangles: number; calls: number; textures: number } {
       const gl = renderer.getContext();
@@ -409,6 +474,9 @@ export async function createZenGlobe(
       heightTexture.dispose();
       normalTexture.dispose();
       paintTexture.dispose();
+      // Release the context now rather than waiting for GC: repeated mode switches
+      // must never approach the browser's small WebGL context limit.
+      renderer.forceContextLoss();
       renderer.dispose();
     },
   };

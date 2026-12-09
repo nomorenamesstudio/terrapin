@@ -12,15 +12,23 @@ import {
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 export type GlobeStyle = 'atlas' | 'lowpoly';
+export type ModeChoice = 'speedrun' | 'zen';
+export type ZenLevel = 'easy' | 'normal';
 
 export const DEFAULT_THEME: ThemeChoice = 'system';
 export const DEFAULT_GLOBE_STYLE: GlobeStyle = 'atlas';
+export const DEFAULT_MODE: ModeChoice = 'speedrun';
+export const DEFAULT_ZEN_LEVEL: ZenLevel = 'easy';
 export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly'];
+export const MODE_CHOICES: readonly ModeChoice[] = ['speedrun', 'zen'];
+export const ZEN_LEVELS: readonly ZenLevel[] = ['easy', 'normal'];
 export const THEME_KEY = 'terrapin.theme';
 export const GLOBE_STYLE_KEY = 'terrapin.globeStyle';
 export const EXTRAS_KEY = 'terrapin.extras';
 export const CRIMEA_KEY = 'terrapin.crimea';
+export const MODE_KEY = 'terrapin.mode';
+export const ZEN_MUTED_KEY = 'terrapin.zen.muted';
 
 export function parseThemeChoice(value: unknown): ThemeChoice {
   return THEME_CHOICES.includes(value as ThemeChoice) ? (value as ThemeChoice) : DEFAULT_THEME;
@@ -28,6 +36,14 @@ export function parseThemeChoice(value: unknown): ThemeChoice {
 
 export function parseGlobeStyle(value: unknown): GlobeStyle {
   return GLOBE_STYLES.includes(value as GlobeStyle) ? (value as GlobeStyle) : DEFAULT_GLOBE_STYLE;
+}
+
+export function parseModeChoice(value: unknown): ModeChoice {
+  return MODE_CHOICES.includes(value as ModeChoice) ? (value as ModeChoice) : DEFAULT_MODE;
+}
+
+export function parseZenLevel(value: unknown): ZenLevel {
+  return ZEN_LEVELS.includes(value as ZenLevel) ? (value as ZenLevel) : DEFAULT_ZEN_LEVEL;
 }
 
 /** System follows the OS live; an explicit Light or Dark never does. */
@@ -83,4 +99,20 @@ export function loadCrimeaChoice(): CrimeaChoice {
 
 export function saveCrimeaChoice(choice: CrimeaChoice): void {
   write(CRIMEA_KEY, choice);
+}
+
+export function loadModeChoice(): ModeChoice {
+  return parseModeChoice(read(MODE_KEY));
+}
+
+export function saveModeChoice(choice: ModeChoice): void {
+  write(MODE_KEY, choice);
+}
+
+export function loadZenMuted(): boolean {
+  return read(ZEN_MUTED_KEY) === '1';
+}
+
+export function saveZenMuted(muted: boolean): void {
+  write(ZEN_MUTED_KEY, muted ? '1' : '0');
 }

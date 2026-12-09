@@ -89,7 +89,8 @@ export function createSettingsScreen(opts: {
         <p>The full list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional in World view. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
         <ul class="sources">
           <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
-          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean.</li>
+          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen cork relief and bathymetry, exaggerated so mountains read.</li>
+          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen pin reveals.</li>
           <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
           <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
         </ul>
