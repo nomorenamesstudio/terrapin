@@ -19,6 +19,7 @@ import {
   ZEN_PAINT_URL,
 } from '../zen/config';
 import { createZenMaterials } from '../zen/cork';
+import { refineLongEdges } from './refine';
 import { zenFacetLevelForZoom } from '../zen/relief';
 import { decodeHeightPixels, heightAt, surfaceRadius } from '../zen/height';
 import type { HeightField } from '../zen/height';
@@ -83,19 +84,56 @@ function fieldFromCanvas(canvas: HTMLCanvasElement): HeightField {
   return decodeHeightPixels(pixels, canvas.width, canvas.height, 4);
 }
 
-function displacedSphere(field: HeightField, segments: number, rings: number): THREE.BufferGeometry {
+/**
+ * The displaced sphere and the height of that exact mesh. The mesh only samples the
+ * height map at its grid nodes, so on a coarse grid (Speedrun) the drawn surface is
+ * smoother than the map. Everything that must sit on the surface (country ids, pins,
+ * the camera) reads `radiusAt`, which interpolates the same nodes; reading the raw map
+ * instead floats them off the terrain, worst on small islands when zoomed in.
+ */
+export function displacedSphere(
+  field: HeightField,
+  segments: number,
+  rings: number,
+  flat = false,
+): { geometry: THREE.BufferGeometry; radiusAt(lon: number, lat: number): number } {
   const geometry = new THREE.SphereGeometry(1, segments, rings).rotateY(-Math.PI / 2);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
   const v = new THREE.Vector3();
+  const stride = segments + 1;
+  const node = new Float32Array(position.count);
   for (let i = 0; i < position.count; i++) {
     v.fromBufferAttribute(position, i).normalize();
     const [lon, lat] = vecToLonLat([v.x, v.y, v.z]);
-    const r = surfaceRadius(heightAt(field, lon, lat));
+    const r = flat ? 1 : surfaceRadius(heightAt(field, lon, lat));
+    node[i] = r;
     position.setXYZ(i, v.x * r, v.y * r, v.z * r);
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
-  return geometry;
+  // Longitude runs uniformly along a row; find where it starts and which way it goes.
+  const mid = Math.floor(rings / 2) * stride;
+  const lonOf = (i: number): number => {
+    v.fromBufferAttribute(position, i).normalize();
+    return vecToLonLat([v.x, v.y, v.z])[0];
+  };
+  const lon0 = lonOf(mid);
+  const dir = Math.sign(((lonOf(mid + 1) - lon0 + 540) % 360) - 180) || 1;
+  const radiusAt = (lon: number, lat: number): number => {
+    const fy = Math.min(rings, Math.max(0, ((90 - lat) / 180) * rings));
+    const fx = ((((lon - lon0) * dir) / 360) * segments) % segments;
+    const gx = fx < 0 ? fx + segments : fx;
+    const y0 = Math.min(rings - 1, Math.floor(fy));
+    const x0 = Math.min(segments - 1, Math.floor(gx));
+    const ty = fy - y0;
+    const tx = gx - x0;
+    const at = (x: number, y: number): number => node[y * stride + x];
+    return (
+      (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) +
+      (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty
+    );
+  };
+  return { geometry, radiusAt };
 }
 
 /**
@@ -103,29 +141,46 @@ function displacedSphere(field: HeightField, segments: number, rings: number): T
  * as the terrain, so it projects onto exactly the same surface. The microstate lift
  * is already in the prepared positions.
  */
-function idGeometry(group: CountryGroup, field: HeightField, idByCode: Map<string, number>): THREE.BufferGeometry {
+function idGeometry(
+  group: CountryGroup,
+  radiusAt: (lon: number, lat: number) => number,
+  idByCode: Map<string, number>,
+  maxEdge: number,
+  flat: boolean,
+): THREE.BufferGeometry {
   const mesh: MeshData = group.mesh;
-  const positions = new Float32Array(mesh.positions.length);
-  for (let i = 0; i < mesh.positions.length; i += 3) {
-    const x = mesh.positions[i];
-    const y = mesh.positions[i + 1];
-    const z = mesh.positions[i + 2];
-    const lon = (mesh.uvs[(i / 3) * 2] - 0.5) * 360;
-    const lat = (mesh.uvs[(i / 3) * 2 + 1] - 0.5) * 180;
-    // Every country id sits just outside the unit sphere, so the horizon test in the
-    // id shader can hide the far side without also hiding a low coastal island.
-    const r = Math.max(surfaceRadius(heightAt(field, lon, lat)), 1.0001);
-    positions[i] = x * r;
-    positions[i + 1] = y * r;
-    positions[i + 2] = z * r;
-  }
-  const ids = new Float32Array(mesh.positions.length / 3);
+  const rawIds = new Float32Array(mesh.positions.length / 3);
   for (const range of group.ranges)
-    ids.fill(idByCode.get(range.code) ?? 0, range.start, range.start + range.count);
+    rawIds.fill(idByCode.get(range.code) ?? 0, range.start, range.start + range.count);
+  // A country triangle only has its outline's vertices, so its inside would be a flat
+  // chord under the terrain's relief and the fill would slide against the terrain when
+  // the camera is far from it. Splitting long edges lets inner points follow the surface.
+  const { positions, ids, indices } = refineLongEdges(mesh.positions, rawIds, mesh.indices, maxEdge);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < positions.length; i += 3) {
+    v.set(positions[i], positions[i + 1], positions[i + 2]);
+    const length = v.length();
+    const [lon, lat] = vecToLonLat([v.x / length, v.y / length, v.z / length]);
+    if (flat) {
+      // Flat globe: sit exactly on the sphere. Any lift slides the fill against the
+      // terrain by lift over camera height, a large share of the screen on an island.
+      // The id shader's horizon test has its own tolerance for low coastal islands.
+      positions[i] /= length;
+      positions[i + 1] /= length;
+      positions[i + 2] /= length;
+    } else {
+      // Zen: just outside the terrain, and the microstate lift stays so a hosted
+      // microstate is never covered by its host's relief.
+      const r = Math.max(radiusAt(lon, lat), 1.0001);
+      positions[i] *= r;
+      positions[i + 1] *= r;
+      positions[i + 2] *= r;
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aId', new THREE.BufferAttribute(ids, 1));
-  geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   return geometry;
 }
 
@@ -163,6 +218,10 @@ export type CorkGlobeOptions = {
   // Zen opens at 0.1; Speedrun keeps its own closest approach so true-size
   // microstates stay reachable on Hard.
   minZoom?: number;
+  // A flat sphere: the relief is shaded from the maps but not raised. Speedrun uses
+  // this, because raised land slides against the flat country fills and borders when
+  // zoomed onto small islands far from the screen centre.
+  flat?: boolean;
   // The displaced sphere is the whole triangle budget. Speedrun uses a lower grid
   // than Zen and keeps the baked normal map for the small relief that grid loses.
   segments?: number;
@@ -293,7 +352,7 @@ export async function createCorkGlobe(
         // camera's side of the tangent plane (p . camera > 1). Without this the id
         // pass draws countries just past the limb, and their borders/paint leak
         // onto the near side. Depth alone ties right at the horizon.
-        if (dot(vWorld, uCamera) < 1.0) discard;
+        if (dot(vWorld, uCamera) < 0.9999) discard;
         gl_FragColor = vec4(vId / 255.0, 0.0, 0.0, 1.0);
       }
     `,
@@ -301,9 +360,15 @@ export async function createCorkGlobe(
     depthWrite: true,
     side: THREE.FrontSide,
   });
+  const { geometry: sphereGeometry, radiusAt } = displacedSphere(
+    field,
+    opts.segments ?? 768,
+    opts.rings ?? 384,
+    opts.flat ?? false,
+  );
   const idScene = new THREE.Scene();
   const idGroup = (group: CountryGroup): { geometry: THREE.BufferGeometry; mesh: THREE.Mesh } => {
-    const geometry = idGeometry(group, field, idByCode);
+    const geometry = idGeometry(group, radiusAt, idByCode, Math.PI / (opts.rings ?? 384), opts.flat ?? false);
     const mesh = new THREE.Mesh(geometry, idMaterial);
     idScene.add(mesh);
     return { geometry, mesh };
@@ -338,11 +403,6 @@ export async function createCorkGlobe(
   materials.cork.uniforms.uBordersVisible = { value: opts.bordersVisible === false ? 0 : 1 };
   materials.cork.uniforms.uCoastStrength = { value: opts.coastStrength ?? 0.62 };
 
-  const sphereGeometry = displacedSphere(
-    field,
-    opts.segments ?? 768,
-    opts.rings ?? 384,
-  );
   const sphere = new THREE.Mesh(sphereGeometry, materials.cork);
   scene.add(sphere);
 
@@ -428,7 +488,7 @@ export async function createCorkGlobe(
 
   const applyCamera = (): void => {
     const distance = safeCameraDistance(view.zoom, [view.lon, view.lat], (lon, lat) =>
-      surfaceRadius(heightAt(field, lon, lat)),
+      radiusAt(lon, lat),
     );
     const dir = lonLatToVec([view.lon, view.lat]);
     camera.position.set(dir[0] * distance, dir[1] * distance, dir[2] * distance);
@@ -646,7 +706,7 @@ export async function createCorkGlobe(
       for (const cb of resetCallbacks) cb();
     },
     surfaceHeight(lon: number, lat: number): number {
-      return surfaceRadius(heightAt(field, lon, lat));
+      return radiusAt(lon, lat);
     },
     elevationAt(lon: number, lat: number): number {
       return heightAt(field, lon, lat);
@@ -658,7 +718,7 @@ export async function createCorkGlobe(
       return paints.size;
     },
     project(p: LonLat): { x: number; y: number; visible: boolean } {
-      const r = surfaceRadius(heightAt(field, p[0], p[1]));
+      const r = radiusAt(p[0], p[1]);
       const dir = lonLatToVec(p);
       const visible = dir[0] * camera.position.x + dir[1] * camera.position.y + dir[2] * camera.position.z > r;
       const v = new THREE.Vector3(dir[0] * r, dir[1] * r, dir[2] * r).project(camera);

@@ -948,6 +948,7 @@ export function createGlobe(
           // A lighter grid than Zen: the baked normal map keeps the relief reading.
           segments: 192,
           rings: 96,
+          flat: true,
           animate: false,
           theme,
           crimea,
