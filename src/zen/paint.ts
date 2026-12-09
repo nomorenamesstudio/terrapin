@@ -1,7 +1,7 @@
 // Paint-reveal timing and country-size normalisation. The shader does the actual
 // spread; these are the numbers it is driven by, kept pure so tests can pin them.
 import { geoDistance } from 'd3-geo';
-import { PAINT_DURATION_MS } from './config';
+import { DRY_MS, PAINT_DURATION_MS } from './config';
 import type { Country, LonLat } from '../types';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -27,6 +27,25 @@ export function edgeNoise(maxAngle: number): number {
 }
 
 export type PaintReveal = { maxAngle: number; feather: number; noise: number };
+
+/**
+ * One reveal's clock. `start` is null until the first frame actually draws it, so a
+ * stalled request (or the very first paint, before a frame is available) cannot jump
+ * the reveal forward. Every step uses the same animation-frame clock the renderer
+ * uses, never a second wall clock.
+ */
+export type RevealTiming = { start: number | null; reveal: PaintReveal; done: boolean };
+export type RevealStep = { radius: number; wet: number; done: boolean };
+
+export function advanceReveal(record: RevealTiming, now: number): RevealStep {
+  if (record.start === null) record.start = now;
+  const elapsed = now - record.start;
+  return {
+    radius: revealRadius(elapsed, record.reveal.maxAngle),
+    wet: Math.max(0, 1 - elapsed / DRY_MS),
+    done: elapsed >= Math.max(PAINT_DURATION_MS, DRY_MS) + 50,
+  };
+}
 
 /** The reveal numbers for one country painted from one pin. */
 export function paintReveal(country: Country, pin: LonLat): PaintReveal {

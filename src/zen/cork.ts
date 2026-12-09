@@ -244,9 +244,10 @@ export function createZenMaterials(
   u.uCorkAlbedo.value = corkAlbedo;
   u.uCorkNormal.value = corkNormal;
   u.uCorkLand = { value: new THREE.Color('#f7f0e3').convertSRGBToLinear() };
-  // Sea cork is the same board pressed denser, and a darker, cooler brown so the
-  // coastline reads without a painted blue ocean.
-  u.uCorkSea = { value: new THREE.Color('#c9c7c2').convertSRGBToLinear() };
+  // The sea is the same cork board dyed a calm blue: a light shelf tone and a deeper
+  // ocean tone. The dye multiplies the cork granule's luminance, so grain survives.
+  u.uCorkSeaShallow = { value: new THREE.Color('#78b4cf').convertSRGBToLinear() };
+  u.uCorkSeaDeep = { value: new THREE.Color('#356d8f').convertSRGBToLinear() };
   u.uZoom = { value: 1.5 };
 
   const cork = new THREE.ShaderMaterial({
@@ -278,7 +279,8 @@ export function createZenMaterials(
       uniform vec3 uAmbUp;
       uniform vec3 uAmbDown;
       uniform vec3 uCorkLand;
-      uniform vec3 uCorkSea;
+      uniform vec3 uCorkSeaShallow;
+      uniform vec3 uCorkSeaDeep;
       uniform vec3 uBorderColor;
       uniform float uBorderStrength;
       uniform float uZoom;
@@ -359,7 +361,15 @@ export function createZenMaterials(
 
       void main() {
         vec3 p = normalize(vDir);
-        float land = smoothstep(0.15, 0.85, texture2D(uHeightMap, vUv).b);
+        // The judged country at this pixel. The id pass rasterises the exact country
+        // rings at screen resolution, so the land edge, paint mask and border all use
+        // the same shape. Taking land from the polygons as well as the height map is
+        // what makes Malta, Singapore and the atolls read as land, not sea.
+        vec2 idUv = gl_FragCoord.xy / uIdResolution;
+        float id = countryId(idUv);
+        float heightLand = smoothstep(0.15, 0.85, texture2D(uHeightMap, vUv).b);
+        float polygonLand = step(0.5, id);
+        float land = max(heightLand, polygonLand);
 
         // Carved relief: the baked 4k relief normal per fragment gives smooth ranges;
         // only up close does the facet grid add its cut, and then only part of its
@@ -432,7 +442,14 @@ export function createZenMaterials(
         );
         valley = mix(1.0, valley, land);
 
-        vec3 base = mix(uCorkSea, uCorkLand, land) * alb * 1.22 * valley;
+        // Dye only the sea cork: deeper water darker, the shelf lighter, while the
+        // granule luminance still shows through the blue. Land stays natural cork.
+        float deep = smoothstep(300.0, 4000.0, -elevation);
+        vec3 seaDye = mix(uCorkSeaShallow, uCorkSeaDeep, deep);
+        float grain = dot(alb, vec3(0.299, 0.587, 0.114));
+        vec3 seaBase = seaDye * (0.60 + 0.85 * grain);
+        vec3 landBase = uCorkLand * alb * 1.22;
+        vec3 base = mix(seaBase, landBase, land) * valley;
         base *= 0.98 + facet.jitter;
         vec3 n = normalize(reliefN + corkT * 0.9 * mix(0.72, 1.0, land));
         vec3 col = lightSurface(base, n);
@@ -442,10 +459,7 @@ export function createZenMaterials(
         vec3 halfDir = normalize(normalize(uSun) + viewDir);
         col += vec3(1.0, 0.88, 0.72) * pow(max(dot(n, halfDir), 0.0), 80.0) * 0.012;
 
-        // The judged country at this pixel. The id pass rasterises the exact rings
-        // at screen resolution, so the paint mask and the border are the same edge.
-        vec2 idUv = gl_FragCoord.xy / uIdResolution;
-        float id = countryId(idUv);
+        // The judged country at this pixel (id is sampled at the top of main).
         if (id > 0.5) {
           float index = id * 2.0;
           vec4 record = texture2D(uPaintState, vec2((index + 0.5) / uPaintStateWidth, 0.5));

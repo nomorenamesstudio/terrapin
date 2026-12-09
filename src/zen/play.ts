@@ -250,6 +250,14 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         },
         view: (): View => globeRef.getView(),
         stats: () => globeRef.stats(),
+        project: (p: LonLat) => globeRef.project(p),
+        paint: (code: string, pin: LonLat): void => globeRef.paint(code, pin),
+        holdPaint: (ageMs: number): void => globeRef.holdPaint(ageMs),
+        idGrid: (
+          cols: number,
+          rows: number,
+          box?: { x: number; y: number; w: number; h: number },
+        ): number[] => globeRef.idGrid(cols, rows, box),
       };
     }
 

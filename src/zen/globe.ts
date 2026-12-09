@@ -8,8 +8,6 @@ import { lonLatToVec, vecToLonLat } from '../globe/mesh';
 import type { CountryGroup, MeshData, PreparedGeometry } from '../globe/prepare';
 import { safeCameraDistance } from './camera';
 import {
-  DRY_MS,
-  PAINT_DURATION_MS,
   ZEN_CORK_ALBEDO_URL,
   ZEN_CORK_NORMAL_URL,
   ZEN_HEIGHT_URL,
@@ -21,7 +19,7 @@ import { createZenMaterials } from './cork';
 import { zenFacetLevelForZoom } from './relief';
 import { decodeHeightPixels, heightAt, surfaceRadius } from './height';
 import type { HeightField } from './height';
-import { paintReveal, revealRadius } from './paint';
+import { paintReveal, advanceReveal } from './paint';
 import type { PaintReveal } from './paint';
 import type { Country, LonLat, View } from '../types';
 import type { CrimeaChoice } from '../worldview';
@@ -35,7 +33,7 @@ const STATE_TEXELS = 2;
 type PaintRecord = {
   pin: [number, number, number];
   reveal: PaintReveal;
-  start: number;
+  start: number | null;
   done: boolean;
 };
 
@@ -110,7 +108,9 @@ function idGeometry(group: CountryGroup, field: HeightField, idByCode: Map<strin
     const z = mesh.positions[i + 2];
     const lon = (mesh.uvs[(i / 3) * 2] - 0.5) * 360;
     const lat = (mesh.uvs[(i / 3) * 2 + 1] - 0.5) * 180;
-    const r = surfaceRadius(heightAt(field, lon, lat));
+    // Every country id sits just outside the unit sphere, so the horizon test in the
+    // id shader can hide the far side without also hiding a low coastal island.
+    const r = Math.max(surfaceRadius(heightAt(field, lon, lat)), 1.0001);
     positions[i] = x * r;
     positions[i + 1] = y * r;
     positions[i + 2] = z * r;
@@ -130,12 +130,16 @@ export type ZenGlobe = {
   getView(): View;
   paint(code: string, pin: LonLat): void;
   finishPaint(): void;
+  /** Testing hook: pin the active reveal at an age so screenshots can show mid-spread. */
+  holdPaint(ageMs: number): void;
   reset(): void;
   surfaceHeight(lon: number, lat: number): number;
   elevationAt(lon: number, lat: number): number;
   cameraDistance(): number;
   painted(): number;
   project(p: LonLat): { x: number; y: number; visible: boolean };
+  /** Testing hook: ids sampled from the screen-space id pass. */
+  idGrid(cols: number, rows: number, box?: { x: number; y: number; w: number; h: number }): number[];
   render(): void;
   onReset(cb: () => void): void;
   stats(): { renderer: string; triangles: number; calls: number; textures: number };
@@ -218,18 +222,28 @@ export async function createZenGlobe(
   stateTexture.needsUpdate = true;
 
   const idMaterial = new THREE.ShaderMaterial({
-    uniforms: {},
+    uniforms: { uCamera: { value: new THREE.Vector3() } },
     vertexShader: /* glsl */ `
       attribute float aId;
       varying float vId;
+      varying vec3 vWorld;
       void main() {
         vId = aId;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform vec3 uCamera;
       varying float vId;
+      varying vec3 vWorld;
       void main() {
+        // Exact horizon against the unit sphere: a point is visible only on the
+        // camera's side of the tangent plane (p . camera > 1). Without this the id
+        // pass draws countries just past the limb, and their borders/paint leak
+        // onto the near side. Depth alone ties right at the horizon.
+        if (dot(vWorld, uCamera) < 1.0) discard;
         gl_FragColor = vec4(vId / 255.0, 0.0, 0.0, 1.0);
       }
     `,
@@ -267,7 +281,8 @@ export async function createZenGlobe(
     corkAlbedoTexture,
     corkNormalTexture,
   );
-  const sphere = new THREE.Mesh(displacedSphere(field), materials.cork);
+  const sphereGeometry = displacedSphere(field);
+  const sphere = new THREE.Mesh(sphereGeometry, materials.cork);
   scene.add(sphere);
 
   const paints = new Map<string, PaintRecord>();
@@ -280,12 +295,18 @@ export async function createZenGlobe(
   const vatican = opts.vatican ?? true;
   const crimea: CrimeaChoice = opts.crimea ?? 'ukraine';
 
-  // The id pass follows the same shape choices as the hit test: enlarged microstates
-  // with or without the enlarged Vatican, and the Ukraine or Russia Crimea pair.
-  idMicroEnlarged.mesh.visible = vatican;
-  idMicroWithoutVa.mesh.visible = !vatican;
-  idUkraine.mesh.visible = crimea === 'ukraine';
-  idRussia.mesh.visible = crimea === 'russia';
+  // Two id passes. The first draws the normal countries against the horizon. The
+  // second clears depth and draws the microstates against the same horizon but not
+  // against their host's terrain, so a playable microstate can never hide behind
+  // France or Italy while the far side stays culled.
+  const idVisibility = (micro: boolean): void => {
+    idLand.mesh.visible = !micro;
+    idUkraine.mesh.visible = !micro && crimea === 'ukraine';
+    idRussia.mesh.visible = !micro && crimea === 'russia';
+    idMicroEnlarged.mesh.visible = micro && vatican;
+    idMicroWithoutVa.mesh.visible = micro && !vatican;
+  };
+  idVisibility(false);
 
   const writeState = (code: string, radius: number, wet: number): void => {
     const id = idByCode.get(code);
@@ -307,10 +328,10 @@ export async function createZenGlobe(
     let moving = false;
     for (const code of active) {
       const record = paints.get(code)!;
-      const elapsed = now - record.start;
-      writeState(code, revealRadius(elapsed, record.reveal.maxAngle), Math.max(0, 1 - elapsed / DRY_MS));
-      if (elapsed < Math.max(PAINT_DURATION_MS, DRY_MS) + 50) moving = true;
-      else record.done = true;
+      const step = advanceReveal(record, now);
+      writeState(code, step.radius, step.wet);
+      if (step.done) record.done = true;
+      else moving = true;
     }
     for (const code of active) if (paints.get(code)!.done) active.delete(code);
     return moving;
@@ -342,6 +363,7 @@ export async function createZenGlobe(
       .addScaledVector(camera.position.clone().normalize(), 0.28)
       .normalize();
     (materials.cork.uniforms.uZoom as THREE.IUniform).value = view.zoom;
+    (idMaterial.uniforms.uCamera.value as THREE.Vector3).copy(camera.position);
     (materials.cork.uniforms.uFacetLevel as THREE.IUniform).value = zenFacetLevelForZoom(
       view.zoom,
       canvas.clientHeight || 844,
@@ -371,10 +393,19 @@ export async function createZenGlobe(
     applyCamera();
     renderer.info.reset();
     if (idDirty) {
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
       renderer.setRenderTarget(idTarget);
       renderer.clear();
+      idVisibility(false);
+      renderer.render(idScene, camera);
+      // Keep the colour just written, reset depth, then let microstates win over
+      // their host's terrain; the id shader's horizon test still hides the far side.
+      renderer.clearDepth();
+      idVisibility(true);
       renderer.render(idScene, camera);
       renderer.setRenderTarget(null);
+      renderer.autoClear = autoClear;
       idDirty = false;
     }
     renderer.render(scene, camera);
@@ -408,28 +439,42 @@ export async function createZenGlobe(
       if (!country) return;
       const reveal = paintReveal(country, pin);
       const record = paints.get(code);
-      if (record) {
-        record.pin = lonLatToVec(pin);
-        record.reveal = reveal;
-        record.done = false;
-      } else {
-        paints.set(code, { pin: lonLatToVec(pin), reveal, start: 0, done: false });
-      }
+      const state =
+        record ?? { pin: lonLatToVec(pin), reveal, start: null as number | null, done: false };
+      state.pin = lonLatToVec(pin);
+      state.reveal = reveal;
+      if (!record) paints.set(code, state);
       const reduced =
         typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const now = performance.now();
-      const state = paints.get(code)!;
-      state.start = now - (reduced ? Math.max(PAINT_DURATION_MS, DRY_MS) + 100 : 0);
-      writeState(code, reduced ? reveal.maxAngle : 0, reduced ? 0 : 1);
-      active.add(code);
-      updatePaints(now);
+      if (reduced) {
+        state.start = Number.NEGATIVE_INFINITY;
+        state.done = true;
+        active.delete(code);
+        writeState(code, reveal.maxAngle, 0);
+      } else {
+        // Start the clock at the next frame that actually draws it, never at the tap.
+        state.start = null;
+        state.done = false;
+        writeState(code, 0, 1);
+        active.add(code);
+      }
       dirty = true;
     },
     finishPaint(): void {
       for (const code of active) {
         const record = paints.get(code)!;
-        record.start = performance.now() - Math.max(PAINT_DURATION_MS, DRY_MS) - 100;
+        record.start = Number.NEGATIVE_INFINITY;
         writeState(code, record.reveal.maxAngle, 0);
+        record.done = true;
+      }
+      active.clear();
+      dirty = true;
+    },
+    holdPaint(ageMs: number): void {
+      for (const code of active) {
+        const record = paints.get(code)!;
+        const step = advanceReveal({ start: -ageMs, reveal: record.reveal, done: false }, 0);
+        writeState(code, step.radius, step.wet);
         record.done = true;
       }
       active.clear();
@@ -466,6 +511,26 @@ export async function createZenGlobe(
         y: ((1 - v.y) / 2) * canvas.clientHeight,
         visible: visible && v.z < 1,
       };
+    },
+    idGrid(cols: number, rows: number, box?: { x: number; y: number; w: number; h: number }): number[] {
+      if (idDirty) renderFrame();
+      const width = idTarget.width;
+      const height = idTarget.height;
+      const pixels = new Uint8Array(width * height * 4);
+      renderer.readRenderTargetPixels(idTarget, 0, 0, width, height, pixels);
+      const cw = Math.max(1, canvas.clientWidth);
+      const ch = Math.max(1, canvas.clientHeight);
+      const rect = box ?? { x: 0, y: 0, w: cw, h: ch };
+      const out: number[] = [];
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const cssX = rect.x + ((c + 0.5) / cols) * rect.w;
+          const cssY = rect.y + ((r + 0.5) / rows) * rect.h;
+          const x = Math.min(width - 1, Math.max(0, Math.floor((cssX / cw) * width)));
+          const y = Math.min(height - 1, Math.max(0, Math.floor((1 - cssY / ch) * height)));
+          out.push(pixels[(y * width + x) * 4]);
+        }
+      return out;
     },
     render(): void {
       dirty = true;

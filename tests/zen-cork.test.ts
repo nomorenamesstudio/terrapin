@@ -143,13 +143,27 @@ describe('zen cork material', () => {
   const luminance = (colour: THREE.Color): number =>
     0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
 
-  it('tints sea cork darker and cooler than the land cork', () => {
+  it('dyes sea cork calm blue, deeper in deep water than on the shelf', () => {
     const { cork } = material();
-    const land = cork.uniforms.uCorkLand.value as THREE.Color;
-    const sea = cork.uniforms.uCorkSea.value as THREE.Color;
-    expect(luminance(sea)).toBeLessThan(luminance(land) * 0.6);
-    // Cooler means less orange: the blue share of the tint rises.
-    expect(sea.b / sea.r).toBeGreaterThan(land.b / land.r);
+    const value = (name: string): THREE.Color => {
+      const uniform = cork.uniforms[name];
+      expect(uniform, name).toBeDefined();
+      return uniform.value as THREE.Color;
+    };
+    const land = value('uCorkLand');
+    const shallow = value('uCorkSeaShallow');
+    const deep = value('uCorkSeaDeep');
+    // Both sea tones must genuinely be blue, not the old grey/brown board.
+    for (const sea of [shallow, deep]) {
+      expect(sea.b).toBeGreaterThan(sea.r * 1.35);
+      expect(sea.b).toBeGreaterThan(sea.g);
+    }
+    // Deep ocean is darker than the shelf, so bathymetry still reads.
+    expect(luminance(deep)).toBeLessThan(luminance(shallow));
+    // Land stays natural warm cork, and the sea still contrasts with it.
+    expect(land.r).toBeGreaterThan(land.b);
+    expect(luminance(deep)).toBeLessThan(luminance(land) * 0.55);
+    expect(luminance(shallow)).toBeLessThan(luminance(land));
   });
 
   it('keeps the carved facets gentle enough to shade like cork, not a glitch', () => {

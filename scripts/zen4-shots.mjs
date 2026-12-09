@@ -1,28 +1,14 @@
-// Zen surface-polish screenshots at 390x844, DPR 3. Run against a test preview:
+// Zen look screenshots at 390x844, DPR 3. Run against a test preview:
 //   npm run build:test
 //   npx vite preview --outDir dist-test --port 4180 --strictPort
 //   node scripts/zen4-shots.mjs
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const BASE = process.env.ZEN_URL ?? 'http://localhost:4180/';
-const OUT = process.env.ZEN_OUT ?? '.artifacts/zen5';
+const OUT = process.env.ZEN_OUT ?? '.artifacts/zen6';
 const KEY = 'terrapin.zen.progress.europe.easy.none';
-const EUROPE = 'ad al at by be ba bg hr cy cz dk ee fi fr de gr hu is ie it lv li lt lu mt md mc me nl mk no pl pt ro ru sm rs sk si es se ch ua gb'
-  .split(' ')
-  .map((code) => code.toUpperCase());
-const world = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const variants = new Map(world.enlargedMicrostates.map((country) => [country.code, country]));
-const order = ['AT', ...EUROPE.filter((code) => code !== 'AT')];
-const painted = {
-  v: 1,
-  region: 'europe',
-  level: 'easy',
-  extras: [],
-  order,
-  placed: [{ code: 'AT', pin: [14.5, 47.5] }],
-};
 
 const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl'],
@@ -70,9 +56,10 @@ const setView = async (view) => {
 };
 
 const stats = async () => page.evaluate(() => window.__zen.stats());
+const hidePins = async () =>
+  page.addStyleTag({ content: '#zen-pins,#zen-dot{display:none!important}' });
 
-// World, Europe, the two big ranges, the Andes, the closest Zen zoom, and a country
-// with wet paint over the cork.
+// World, Europe and the Mediterranean with Malta and Monaco.
 await boot();
 await setView({ lon: 10, lat: 20, zoom: 1.5 });
 await shot('01-world');
@@ -81,34 +68,52 @@ const worldStats = await stats();
 await setView({ lon: 15, lat: 52, zoom: 0.8 });
 await shot('02-europe');
 
-await setView({ lon: 10.5, lat: 46.5, zoom: 0.15 });
-await shot('03-alps');
+await setView({ lon: 11, lat: 40, zoom: 0.5 });
+await shot('03-mediterranean');
 
-await setView({ lon: 84, lat: 28.5, zoom: 0.15 });
-await shot('04-himalaya');
+// Tiny islands read as cork land before they are painted: Malta, Monaco and the
+// two far-flung microstates the height map misses.
+await hidePins();
+await setView({ lon: 14.44, lat: 35.9, zoom: 0.12 });
+await shot('04-malta');
+await setView({ lon: 7.42, lat: 43.73, zoom: 0.12 });
+await shot('05-monaco');
+// Paint it so the enlarged shape is unmistakable over the host terrain.
+await page.evaluate(() => {
+  window.__zen.paint('MC', [7.42, 43.73]);
+  window.__zen.holdPaint(1800);
+});
+await settle(200);
+await shot('05b-monaco-painted');
+await setView({ lon: 73.51, lat: 4.18, zoom: 0.12 });
+await shot('06-maldives');
+await setView({ lon: 103.82, lat: 1.35, zoom: 0.12 });
+await shot('07-singapore');
 
-await setView({ lon: -70, lat: -30, zoom: 0.15 });
-await shot('05-andes');
+// Several frames of one live reveal: the paint must flow from the pin for 1.8 s.
+// Screenshots are slow under software WebGL, so each frame is pinned at its age.
+await boot();
+await setView({ lon: 12.5, lat: 42.5, zoom: 0.32 });
+const revealFrames = [120, 420, 900, 1750];
+for (const [index, age] of revealFrames.entries()) {
+  await page.evaluate((ms) => {
+    window.__zen.paint('IT', [12.5, 42.5]);
+    window.__zen.holdPaint(ms);
+  }, age);
+  await settle(150);
+  await shot(`${String(8 + index).padStart(2, '0')}-reveal-${String(age).padStart(4, '0')}`);
+}
 
-await setView({ lon: 10.5, lat: 46.5, zoom: 0.1 });
-await shot('06-closest');
-
-await setView({ lon: 0, lat: 89, zoom: 1.5 });
-await shot('08-north-pole');
-
-await setView({ lon: -30, lat: 30, zoom: 0.15 });
-await shot('09-open-sea');
-
-await boot(painted);
-await setView({ lon: 14.5, lat: 47.5, zoom: 0.3 });
-await shot('07-painted-country');
-const paintedStats = await stats();
+// The limb with the far side full of borders: nothing may leak onto the near side.
+await boot();
+await hidePins();
+await setView({ lon: -122, lat: 46.5, zoom: 2.2 });
+await shot('12-limb-far-side');
 
 const files = ['height.webp', 'normal.webp', 'paint.webp', 'cork-albedo.webp', 'cork-normal.webp'];
 const bytes = files.reduce((sum, file) => sum + statSync(`public/zen/${file}`).size, 0);
 
 console.log(`world stats: ${JSON.stringify(worldStats)}`);
-console.log(`painted stats: ${JSON.stringify(paintedStats)}`);
 console.log(`zen download: ${(bytes / 1e6).toFixed(2)} MB (${bytes} bytes)`);
 if (errors.length > 0) {
   console.error(errors.join('\n'));

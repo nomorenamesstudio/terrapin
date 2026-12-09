@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { maxRevealAngle, paintReveal, revealAlpha, revealRadius } from '../src/zen/paint';
+import {
+  advanceReveal,
+  maxRevealAngle,
+  paintReveal,
+  revealAlpha,
+  revealRadius,
+} from '../src/zen/paint';
 import { createZenMaterials } from '../src/zen/cork';
 import type { Country, LonLat, WorldData } from '../src/types';
 import { geoContains, geoDistance } from 'd3-geo';
@@ -29,6 +35,57 @@ describe('paint reveal timing', () => {
       expect(revealRadius(1800, size)).toBeCloseTo(size, 10);
       expect(revealRadius(1799, size)).toBeLessThan(size);
     }
+  });
+});
+
+describe('reveal timeline', () => {
+  const reveal = { maxAngle: 0.7, feather: 0.001, noise: 0.08 };
+  const record = () => ({ start: null as number | null, reveal, done: false });
+
+  it('starts on the first drawn frame, not when the paint was requested', () => {
+    const r = record();
+    // The first frame arrives 5 s after the tap (shader compile, a stalled tab,
+    // texture upload). The reveal must still start from nothing there.
+    const first = advanceReveal(r, 5000);
+    expect(r.start).toBe(5000);
+    expect(first.radius).toBe(0);
+    expect(first.wet).toBe(1);
+    const later = advanceReveal(r, 5400);
+    expect(later.radius).toBeCloseTo(revealRadius(400, reveal.maxAngle), 10);
+    expect(later.radius).toBeGreaterThan(0);
+  });
+
+  it('flows over 1.8 s through skipped frames, never dropping in at once', () => {
+    const r = record();
+    advanceReveal(r, 0);
+    const frames = [600, 1200, 1700, 1800].map((t) => advanceReveal(r, t));
+    for (let i = 0; i < frames.length - 1; i++)
+      expect(frames[i].radius).toBeLessThan(reveal.maxAngle);
+    expect(frames[0].radius).toBeGreaterThan(0);
+    expect(frames[frames.length - 1].radius).toBeCloseTo(reveal.maxAngle, 10);
+  });
+
+  it('gives each of several quick paints its own 1.8 s from its own first frame', () => {
+    const a = record();
+    const b = record();
+    advanceReveal(a, 1000); // A's first drawn frame
+    // B is painted after that frame but before its own first drawn frame.
+    expect(b.start).toBeNull();
+    advanceReveal(b, 1016);
+    expect(b.start).toBe(1016); // not A's start, not the tap time
+    expect(advanceReveal(a, 2000).radius).toBeLessThan(reveal.maxAngle);
+    expect(advanceReveal(b, 2000).radius).toBeLessThan(reveal.maxAngle);
+    expect(advanceReveal(a, 2800).radius).toBeCloseTo(reveal.maxAngle, 10);
+    expect(advanceReveal(b, 2816).radius).toBeCloseTo(reveal.maxAngle, 10);
+  });
+
+  it('keeps the record active through the wet-to-dry fade', () => {
+    const r = record();
+    advanceReveal(r, 0);
+    expect(advanceReveal(r, 1800).done).toBe(false);
+    expect(advanceReveal(r, 4549).done).toBe(false);
+    expect(advanceReveal(r, 4550).done).toBe(true);
+    expect(advanceReveal(r, 4600).wet).toBe(0);
   });
 });
 
