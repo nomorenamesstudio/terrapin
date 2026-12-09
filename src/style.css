@@ -499,47 +499,6 @@ a:focus-visible {
   text-align: center;
 }
 
-#start-modes {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
-#start-modes button {
-  min-height: var(--tap);
-  padding: 0 22px;
-  border: 1.5px solid transparent;
-  border-radius: 22px;
-  color: var(--c-cream);
-  font-weight: 600;
-  font-size: 15px;
-  line-height: 1.2;
-  opacity: 0.6;
-}
-
-#start-modes button[aria-pressed='true'] {
-  border-color: var(--c-accent-ink);
-  color: var(--c-accent-ink);
-  opacity: 1;
-}
-
-#start-levels {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-#start-levels [data-mode-levels] {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-#start-levels [data-mode-levels][hidden] {
-  display: none;
-}
-
 #start-notice {
   margin: 12px 0 0;
   text-align: center;
@@ -552,63 +511,34 @@ a:focus-visible {
   display: none;
 }
 
-/* Five regions in two wrapped rows, still 44 px touch targets on a 390 px phone. */
+#start-modes,
+#start-levels,
 #start-regions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-width: 326px;
-  margin: 0 auto 24px;
+  width: min(100%, 340px);
+  margin: 0 auto;
 }
 
+#start-modes {
+  margin-bottom: 16px;
+}
+
+#start-levels [data-mode-levels] {
+  width: 100%;
+}
+
+#start-levels [data-mode-levels][hidden] {
+  display: none;
+}
+
+/* Five segments in one row: the Asia & Oceania button reads "Asia" (full name in its label). */
 #start-regions button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1.5px solid transparent;
-  border-radius: 22px;
-  color: var(--c-cream);
-  font-weight: 600;
-  font-size: 15px;
-  line-height: 1.2;
-  opacity: 0.6;
-}
-
-#start-regions button[aria-pressed='true'] {
-  border-color: var(--c-accent-ink);
-  color: var(--c-accent-ink);
-  opacity: 1;
-}
-
-#start-levels button {
-  width: 92px;
-  padding: 12px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  border: 1.5px solid transparent;
-  border-radius: 16px;
-  color: var(--c-cream);
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 1.2;
-  opacity: 0.6;
-}
-
-#start-levels .ph {
-  width: 32px;
-  height: 32px;
-}
-
-#start-levels button[aria-pressed='true'] {
-  border-color: var(--c-accent-ink);
-  color: var(--c-accent-ink);
-  opacity: 1;
+  padding: 0 2px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 #start-hint {
-  margin: 16px 0 40px;
+  margin: 12px 0 28px;
   min-height: 1.3em;
   text-align: center;
   font-size: 14px;
@@ -617,7 +547,7 @@ a:focus-visible {
 }
 
 #start-foot {
-  margin: 16px 0 0;
+  margin: 12px 0 32px;
   text-align: center;
   font-size: 14px;
   line-height: 1.3;
@@ -1144,12 +1074,15 @@ a:focus-visible {
     font-size: 48px;
   }
 
-  #start-levels button {
-    width: 82px;
-    font-size: 15px;
-  }
-
   #start-hint {
     margin: 12px 0 24px;
+  }
+
+  #start-regions button {
+    font-size: 12px;
+  }
+
+  #start-regions button {
+    font-size: 12px;
   }
 }

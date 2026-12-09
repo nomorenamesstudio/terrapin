@@ -77,31 +77,21 @@ test('the cog opens settings as its own screen: back/Escape close it, focus retu
   await page.setViewportSize({ width: 390, height: 844 });
   await resetSettings(page);
 
-  // Footer: pink heart with a label, the studio link, the injected package version.
-  const credit = page.locator('#start-credit');
-  await expect(credit).toContainText('Made with');
-  await expect(credit).toContainText(`v${VERSION}`);
-  await expect(credit.getByRole('img', { name: 'love' })).toBeVisible();
-  const studio = credit.getByRole('link', { name: 'No More Names Studio' });
-  await expect(studio).toHaveAttribute('href', 'https://nomorenames.studio');
-  await expect(studio).toHaveAttribute('target', '_blank');
-  await expect(studio).toHaveAttribute('rel', /noopener/);
+  // The footer lives in settings only; the start screen has none.
+  await expect(page.locator('#start-credit')).toHaveCount(0);
 
   const fit = await page.evaluate(() => {
     const sheet = document.querySelector('#start-screen .sheet')!.getBoundingClientRect();
-    const creditEl = document.querySelector('#start-credit')!.getBoundingClientRect();
     return {
       documentScrolls: document.documentElement.scrollHeight > window.innerHeight,
       bodyScrolls: document.body.scrollHeight > window.innerHeight,
       sheetFits: sheet.top >= 0 && sheet.bottom <= window.innerHeight,
-      creditFits: creditEl.bottom <= window.innerHeight,
     };
   });
   expect(fit).toEqual({
     documentScrolls: false,
     bodyScrolls: false,
     sheetFits: true,
-    creditFits: true,
   });
 
   // The cog is in the top right; the top left stays free for statistics.

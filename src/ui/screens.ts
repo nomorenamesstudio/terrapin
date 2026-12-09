@@ -6,7 +6,6 @@ import type { Region } from '../regions';
 import type { Level } from '../types';
 import type { ModeChoice, ZenLevel } from '../settings';
 import { icon } from './icons';
-import { createCredit } from './credit';
 import { downloadBlob } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
@@ -51,24 +50,18 @@ export function createStartScreen(opts: {
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
-      <div id="start-modes" role="group" aria-label="Mode">
+      <div id="start-modes" class="choices" role="group" aria-label="Mode">
         <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">Speedrun</button>
         <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">Zen</button>
       </div>
-      <div id="start-regions" role="group" aria-label="Region">
-        ${REGION_ORDER.map(
-          (r) =>
-            `<button type="button" data-region="${r}" aria-pressed="${r === opts.region}">${REGION_LABEL[r]}</button>`,
-        ).join('')}
-      </div>
       <div id="start-levels" role="group" aria-label="Difficulty">
-        <span data-mode-levels="speedrun">
+        <span class="choices" data-mode-levels="speedrun">
           ${LEVELS.map(
             (l) =>
               `<button type="button" data-level="${l}" aria-pressed="${l === opts.level}">${icon(l)}<span>${LABEL[l]}</span></button>`,
           ).join('')}
         </span>
-        <span data-mode-levels="zen" hidden>
+        <span class="choices" data-mode-levels="zen" hidden>
           ${ZEN_LEVELS.map(
             (l) =>
               `<button type="button" data-zen-level="${l}" aria-pressed="${l === opts.zenLevel}">${icon(l === 'easy' ? 'easy' : 'medium')}<span>${ZEN_LABEL[l]}</span></button>`,
@@ -76,12 +69,17 @@ export function createStartScreen(opts: {
         </span>
       </div>
       <p id="start-hint"></p>
-      <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
+      <div id="start-regions" class="choices" role="group" aria-label="Region">
+        ${REGION_ORDER.map(
+          (r) =>
+            `<button type="button" data-region="${r}" aria-pressed="${r === opts.region}" aria-label="${REGION_LABEL[r]}">${r === 'asia' ? 'Asia' : REGION_LABEL[r]}</button>`,
+        ).join('')}
+      </div>
       <p id="start-foot"></p>
+      <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
       <p id="start-notice" role="status" hidden></p>
     </div>`;
   app.append(el);
-  el.querySelector('.sheet')!.append(createCredit('start-credit'));
 
   let currentMode = opts.mode;
   let currentRegion = opts.region;

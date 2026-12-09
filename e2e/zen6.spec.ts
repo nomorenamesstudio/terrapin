@@ -51,7 +51,7 @@ async function bootZen(
   );
   await page.reload();
   await expect(page.locator('#loader')).toHaveCount(0, { timeout: 180_000 });
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.locator('#btn-start').click();
   await expect(page.locator('#zen-root')).toBeVisible({ timeout: 90_000 });
   await page.waitForFunction(() => !!(window as unknown as { __zen?: unknown }).__zen);
   await settle(page, 900);

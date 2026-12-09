@@ -72,7 +72,7 @@ function interior(code: string): { lon: number; lat: number } {
 
 async function openZen(page: Page): Promise<void> {
   await expect(page.locator('#loader')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.locator('#btn-start').click();
   await expect(page.locator('#zen-root')).toBeVisible({ timeout: 90_000 });
   await page.waitForFunction(() => !!(window as unknown as { __zen?: unknown }).__zen);
 }
@@ -403,14 +403,14 @@ test.describe('zen play', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/');
     await expect(page.locator('#loader')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.locator('#btn-start').click();
     await expect(page.locator('#zen-loading')).toBeVisible();
     await expect(page.locator('#start-screen')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('#start-notice')).toContainText('Zen could not load');
     await expect(page.locator('#zen-root')).toHaveCount(0);
 
     await page.locator('#start-modes button[data-mode="speedrun"]').click();
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.locator('#btn-start').click();
     await expect(page.locator('#hud')).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -430,7 +430,7 @@ test.describe('zen play', () => {
     }
 
     await page.locator('#start-modes button[data-mode="speedrun"]').click();
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.locator('#btn-start').click();
     await expect(page.locator('#hud')).toBeVisible();
     expect(await page.evaluate(() => !!window.__terrapin)).toBe(true);
   });
