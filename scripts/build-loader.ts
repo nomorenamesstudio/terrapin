@@ -153,8 +153,8 @@ async function globeSheet(): Promise<number> {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COLS * SIZE}" height="${rows * SIZE}">${body}</svg>`;
   const info = await sharp(Buffer.from(svg), { limitInputPixels: false })
     .webp({ quality: 70, alphaQuality: 80 })
-    .toFile(`${OUT}/globe.webp`);
-  console.log(`globe.webp ${info.width}x${info.height} ${info.size} bytes`);
+    .toFile(`${OUT}/globe-tilt.webp`);
+  console.log(`globe-tilt.webp ${info.width}x${info.height} ${info.size} bytes`);
   return info.size;
 }
 

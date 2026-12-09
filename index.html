@@ -68,11 +68,13 @@
         animation: loader-globe-y 4.8s steps(4) infinite; }
       .loader-globe.ready .globe-fallback { opacity: 0; }
       .loader-globe.ready .globe-spin { opacity: 1; }
-      /* Tilted globe; the toothpick and its flag stand still on the tilted North Pole. */
-      .pick { position: absolute; left: calc(var(--pole-x) - 2px); top: calc(var(--pole-y) - 50px); width: 4px; height: 50px;
+      /* The toothpick is stuck in the tilted North Pole, so it leans with the axis (23.4deg). */
+      .pole { position: absolute; left: var(--pole-x); top: var(--pole-y); width: 0; height: 0;
+        transform: rotate(-23.4deg); transform-origin: 0 0; }
+      .pick { position: absolute; left: -2px; top: -50px; width: 4px; height: 50px;
         background: linear-gradient(90deg, #f0d29b 50%, #a2763f 50%);
         clip-path: polygon(0 0, 100% 0, 100% 85%, 50% 100%, 0 85%); z-index: 2; }
-      .cloth { position: absolute; left: calc(var(--pole-x) + 2px); top: calc(var(--pole-y) - 56px); width: 44px; height: 38px;
+      .cloth { position: absolute; left: 2px; top: -56px; width: 44px; height: 38px;
         overflow: hidden; z-index: 3; }
       .cloth.square { width: 38px; }
       .cloth img { display: block; height: 100%; width: auto; opacity: 0;
@@ -113,9 +115,11 @@
         <div class="globe-frame" aria-hidden="true">
           <div class="globe-spin"><img id="loader-globe-img" alt="" decoding="async" /></div>
         </div>
-        <span class="pick" aria-hidden="true"></span>
-        <span class="cloth" aria-hidden="true">
-          <img id="loader-flag-img" alt="" decoding="async" />
+        <span class="pole" aria-hidden="true">
+          <span class="pick"></span>
+          <span class="cloth">
+            <img id="loader-flag-img" alt="" decoding="async" />
+          </span>
         </span>
       </div>
       <div class="loader-lines" aria-hidden="true">
@@ -150,7 +154,7 @@
         const globeImg = document.getElementById('loader-globe-img');
         globeImg.addEventListener('load', () => globe.classList.add('ready'));
         globeImg.addEventListener('error', () => { globeImg.style.display = 'none'; });
-        globeImg.src = 'loader/globe.webp';
+        globeImg.src = 'loader/globe-tilt.webp';
         const cloth = document.querySelector('.cloth');
         cloth.classList.toggle('square', code === 'ch' || code === 'va');
         const flagImg = document.getElementById('loader-flag-img');

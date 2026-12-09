@@ -12,7 +12,7 @@ type Frame = { dx: number; dy: number; n: number };
 
 // Per frame, the centroid of the white ice cap relative to the frame centre.
 async function iceCentroids(): Promise<Frame[]> {
-  const { data, info } = await sharp('public/loader/globe.webp')
+  const { data, info } = await sharp('public/loader/globe-tilt.webp')
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -54,7 +54,7 @@ describe('loader globe tilt', () => {
     }
   });
 
-  it('anchors the upright pick and cloth on the tilted pole', () => {
+  it('anchors the leaning pick and cloth on the tilted pole', () => {
     const pole = poleOffset(SHOWN);
     const anchor = (name: string): number => {
       const match = html.match(new RegExp(`--${name}:\\s*(-?[\\d.]+)px`));
@@ -63,8 +63,9 @@ describe('loader globe tilt', () => {
     };
     expect(anchor('pole-x')).toBeCloseTo(SHOWN / 2 + pole.x, 1);
     expect(anchor('pole-y')).toBeCloseTo(SHOWN / 2 + pole.y, 1);
-    expect(html).toMatch(/\.pick\s*\{[^}]*left:\s*calc\(var\(--pole-x\) - 2px\)/s);
-    expect(html).toMatch(/\.cloth\s*\{[^}]*left:\s*calc\(var\(--pole-x\) \+ 2px\)/s);
-    expect(html).not.toMatch(/\.pick\s*\{[^}]*transform:\s*rotate/);
+    // The stick is stuck in the pole, so it leans with the axis: the group sits on the pole
+    // and turns 23.4 deg to the left about its base.
+    expect(html).toMatch(/\.pole\s*\{[^}]*left:\s*var\(--pole-x\)[^}]*top:\s*var\(--pole-y\)/s);
+    expect(html).toMatch(/\.pole\s*\{[^}]*transform:\s*rotate\(-23\.4deg\)[^}]*transform-origin:\s*0 0/s);
   });
 });
