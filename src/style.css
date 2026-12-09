@@ -860,6 +860,15 @@ a:focus-visible {
   accent-color: var(--c-yellow);
 }
 
+/* flag beside a World view option */
+.opt-flag {
+  width: 24px;
+  height: 18px;
+  flex: none;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--c-line, rgba(128, 128, 128, 0.4));
+}
+
 #settings-crimea {
   margin-top: 16px;
 }

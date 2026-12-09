@@ -132,7 +132,7 @@ Small states are enlarged on Easy and Medium and true size on Hard. The build gr
 | Taiwan | Taiwan, its own country | Taiwan |
 | Kashmir | as Natural Earth draws it: the Indian- and Pakistan-administered parts and Aksai Chin as India, Pakistan and China | whichever of those countries is under the pin |
 
-Kosovo is an owner decision, not the UN rule. Kashmir is left as Natural Earth draws it. The `_ukr` and `_pse` files carry the UN position for Crimea, Cyprus, Western Sahara, Somaliland, the Golan and Jerusalem. Taiwan is its own country when enabled in World view.
+Kashmir is left as Natural Earth draws it. The `_ukr` and `_pse` files carry the UN position for Crimea, Cyprus, Western Sahara, Somaliland, the Golan and Jerusalem. Taiwan is its own country when enabled in World view.
 
 ## Privacy
 

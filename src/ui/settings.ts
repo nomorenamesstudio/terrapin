@@ -84,13 +84,13 @@ export function createSettingsScreen(opts: {
         <div id="settings-extras" class="check-list">
           ${EXTRA_CODES.map(
             (code) =>
-              `<label><input type="checkbox" value="${code}" /><span>${EXTRA_LABEL[code]}</span></label>`,
+              `<label><input type="checkbox" value="${code}" /><img class="opt-flag" src="flags/${code.toLowerCase()}.svg" alt="" width="24" height="18" /><span>${EXTRA_LABEL[code]}</span></label>`,
           ).join('')}
         </div>
         <fieldset id="settings-crimea" class="check-list">
           <legend>Crimea</legend>
-          <label><input type="radio" name="crimea" value="ukraine" /><span>Ukraine</span></label>
-          <label><input type="radio" name="crimea" value="russia" /><span>Russia</span></label>
+          <label><input type="radio" name="crimea" value="ukraine" /><img class="opt-flag" src="flags/ua.svg" alt="" width="24" height="18" /><span>Ukraine</span></label>
+          <label><input type="radio" name="crimea" value="russia" /><img class="opt-flag" src="flags/ru.svg" alt="" width="24" height="18" /><span>Russia</span></label>
         </fieldset>
       </section>
       <section class="settings-group" aria-labelledby="settings-map-label">
@@ -105,13 +105,13 @@ export function createSettingsScreen(opts: {
         </ul>
         <p>Atlas paints the globe with satellite terrain, Low-poly follows the loader, and Cork uses the same carved NOAA relief as Zen.</p>
         <h3>How the disputed places are drawn</h3>
+        <p>Terrapin is a game about maps, not about politics. Borders are contested in many places, and nothing here is meant to take a side or to offend anyone. These are simply the choices that make the game playable, and World view lets you set it up your own way.</p>
         <ul class="exceptions">
           <li>Crimea is drawn as Ukraine, or as Russia when you choose it in World view.</li>
           <li>The Golan Heights are drawn as Syria; East Jerusalem as Palestine and West Jerusalem as Israel.</li>
           <li>Cyprus is drawn as the whole island; northern Cyprus is not separate.</li>
           <li>Western Sahara is drawn as its own territory, not as part of Morocco.</li>
           <li>Somaliland is drawn as part of Somalia.</li>
-          <li>Kosovo is drawn as its own country, an owner decision rather than the UN rule.</li>
           <li>Kashmir is left as Natural Earth draws it.</li>
         </ul>
       </section>
