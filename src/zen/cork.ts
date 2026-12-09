@@ -39,7 +39,7 @@ float fbm(vec3 p) {
   return v;
 }
 vec3 perturb(vec3 p, vec3 nT) {
-  vec3 east = normalize(vec3(-p.z, 0.0, p.x) + vec3(1e-5));
+  vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-5));
   vec3 north = cross(p, east);
   return normalize(east * nT.x + north * nT.y + p * nT.z);
 }
@@ -154,7 +154,7 @@ export function createZenMaterials(
           fine = fbm(p * 12000.0);
           pits = smoothstep(0.62, 0.80, speck);
           // tactile bumps at close range, where the bathymetry has run out
-          vec3 east = normalize(vec3(-p.z, 0.0, p.x) + vec3(1e-5));
+          vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-5));
           vec3 north = cross(p, east);
           float e = 0.18;
           float gx = vnoise(p * 9000.0 + vec3(e, 0.0, 0.0)) - vnoise(p * 9000.0 - vec3(e, 0.0, 0.0));
