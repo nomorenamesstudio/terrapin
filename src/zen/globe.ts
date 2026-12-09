@@ -1,28 +1,36 @@
-// The three.js Zen globe: a displaced cork sphere, inked country borders pressed
-// into the relief, and one painterly overlay per painted country. Hit testing is not
-// done here; the page uses the same src/data polygons for both.
+// The three.js Zen globe: a displaced cork sphere with the painterly paint
+// composited on the terrain itself. A screen-space country id (rasterised from the
+// judged meshes with no antialiasing) gates both the paint and the inked borders, so
+// coverage is exact on any relief and the cost does not grow with painted countries.
 import * as THREE from 'three';
-import { MAX_ZOOM, MIN_ZOOM } from '../globe/controls';
-import { buildCountryMesh, lonLatToVec, vecToLonLat } from '../globe/mesh';
-import type { PreparedGeometry } from '../globe/prepare';
+import { MAX_ZOOM } from '../globe/controls';
+import { lonLatToVec, vecToLonLat } from '../globe/mesh';
+import type { CountryGroup, MeshData, PreparedGeometry } from '../globe/prepare';
 import { safeCameraDistance } from './camera';
-import { DRY_MS, PAINT_DURATION_MS, ZEN_HEIGHT_URL, ZEN_NORMAL_URL, ZEN_PAINT_URL } from './config';
+import {
+  DRY_MS,
+  PAINT_DURATION_MS,
+  ZEN_HEIGHT_URL,
+  ZEN_MIN_ZOOM,
+  ZEN_NORMAL_URL,
+  ZEN_PAINT_URL,
+} from './config';
 import { createZenMaterials } from './cork';
 import { decodeHeightPixels, heightAt, surfaceRadius } from './height';
 import type { HeightField } from './height';
-import { edgeNoise, maxRevealAngle, revealRadius } from './paint';
-import type { Country, LonLat, View, WorldData } from '../types';
+import { paintReveal, revealRadius } from './paint';
+import type { PaintReveal } from './paint';
+import type { Country, LonLat, View } from '../types';
 
-const RAD = 180 / Math.PI;
 const SEGMENTS = 768;
 const RINGS = 384;
-const PAINT_LIFT = 0.00018;
-const BORDER_LIFT = 0.00012;
+const STATE_WIDTH = 512;
+// Two RGBA32F texels per country: the pin and reveal radius, then its shape and wetness.
+const STATE_TEXELS = 2;
 
-type PaintState = {
-  mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
-  maxAngle: number;
+type PaintRecord = {
+  pin: [number, number, number];
+  reveal: PaintReveal;
   start: number;
   done: boolean;
 };
@@ -84,99 +92,32 @@ function displacedSphere(field: HeightField): THREE.BufferGeometry {
   return geometry;
 }
 
-const slerpPoint = (
-  a: [number, number, number],
-  b: [number, number, number],
-  angle: number,
-  t: number,
-): [number, number, number] => {
-  if (angle < 1e-6) {
-    const x = a[0] + (b[0] - a[0]) * t;
-    const y = a[1] + (b[1] - a[1]) * t;
-    const z = a[2] + (b[2] - a[2]) * t;
-    const n = Math.hypot(x, y, z) || 1;
-    return [x / n, y / n, z / n];
-  }
-  const s = Math.sin(angle);
-  const wa = Math.sin((1 - t) * angle) / s;
-  const wb = Math.sin(t * angle) / s;
-  const x = a[0] * wa + b[0] * wb;
-  const y = a[1] * wa + b[1] * wb;
-  const z = a[2] * wa + b[2] * wb;
-  const n = Math.hypot(x, y, z) || 1;
-  return [x / n, y / n, z / n];
-};
-
-/** Borders as displaced line segments; each data edge is split so it hugs the relief. */
-function borderGeometry(prepared: PreparedGeometry, field: HeightField): THREE.BufferGeometry {
-  // The exact judged rings, as native 1px ink lines. Native lines avoid the fat-line
-  // shader's triangle cost, so the full detail is affordable even at closest zoom.
-  const chunks = prepared.base.borders.detail ?? [];
-  let segments = 0;
-  const dots: number[] = [];
-  for (const chunk of chunks) {
-    for (let i = 0; i + 5 < chunk.length; i += 6) {
-      const dot = clamp(
-        chunk[i] * chunk[i + 3] + chunk[i + 1] * chunk[i + 4] + chunk[i + 2] * chunk[i + 5],
-        -1,
-        1,
-      );
-      const angle = Math.acos(dot);
-      const n = Math.max(1, Math.ceil((angle * RAD) / 0.25));
-      segments += n;
-      dots.push(angle);
-    }
-  }
-  const positions = new Float32Array(segments * 6);
-  let at = 0;
-  let d = 0;
-  for (const chunk of chunks) {
-    for (let i = 0; i + 5 < chunk.length; i += 6) {
-      const a: [number, number, number] = [chunk[i], chunk[i + 1], chunk[i + 2]];
-      const b: [number, number, number] = [chunk[i + 3], chunk[i + 4], chunk[i + 5]];
-      const angle = dots[d++];
-      const n = Math.max(1, Math.ceil((angle * RAD) / 0.25));
-      let previous: [number, number, number] | null = null;
-      for (let k = 0; k <= n; k++) {
-        const p = slerpPoint(a, b, angle, k / n);
-        const [lon, lat] = vecToLonLat(p);
-        const r = surfaceRadius(heightAt(field, lon, lat)) + BORDER_LIFT;
-        const q: [number, number, number] = [p[0] * r, p[1] * r, p[2] * r];
-        if (previous) {
-          positions[at++] = previous[0];
-          positions[at++] = previous[1];
-          positions[at++] = previous[2];
-          positions[at++] = q[0];
-          positions[at++] = q[1];
-          positions[at++] = q[2];
-        }
-        previous = q;
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  return geometry;
-}
-
-function paintGeometry(country: Country, field: HeightField): THREE.BufferGeometry {
-  const mesh = buildCountryMesh(country);
+/**
+ * The id pass uses the judged country meshes, displaced with the same height field
+ * as the terrain, so it projects onto exactly the same surface. The microstate lift
+ * is already in the prepared positions.
+ */
+function idGeometry(group: CountryGroup, field: HeightField, idByCode: Map<string, number>): THREE.BufferGeometry {
+  const mesh: MeshData = group.mesh;
   const positions = new Float32Array(mesh.positions.length);
   for (let i = 0; i < mesh.positions.length; i += 3) {
     const x = mesh.positions[i];
     const y = mesh.positions[i + 1];
     const z = mesh.positions[i + 2];
-    const [lon, lat] = vecToLonLat([x, y, z]);
-    const r = surfaceRadius(heightAt(field, lon, lat)) + PAINT_LIFT;
+    const lon = (mesh.uvs[(i / 3) * 2] - 0.5) * 360;
+    const lat = (mesh.uvs[(i / 3) * 2 + 1] - 0.5) * 180;
+    const r = surfaceRadius(heightAt(field, lon, lat));
     positions[i] = x * r;
     positions[i + 1] = y * r;
     positions[i + 2] = z * r;
   }
+  const ids = new Float32Array(mesh.positions.length / 3);
+  for (const range of group.ranges)
+    ids.fill(idByCode.get(range.code) ?? 0, range.start, range.start + range.count);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
+  geometry.setAttribute('aId', new THREE.BufferAttribute(ids, 1));
   geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -195,7 +136,7 @@ export type ZenGlobe = {
 
 export async function createZenGlobe(
   canvas: HTMLCanvasElement,
-  data: WorldData,
+  countries: Country[],
   prepared: PreparedGeometry,
 ): Promise<ZenGlobe> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -204,6 +145,7 @@ export async function createZenGlobe(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
+  renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.001, 10);
@@ -221,26 +163,103 @@ export async function createZenGlobe(
   const paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
   paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-  const materials = createZenMaterials(heightTexture, normalTexture, paintTexture);
+  // Screen-space country id. One pixel per drawing-buffer pixel, nearest sampled,
+  // rendered without multisampling so the mask has hard edges.
+  const idTarget = new THREE.WebGLRenderTarget(1, 1, {
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: true,
+    stencilBuffer: false,
+    generateMipmaps: false,
+  });
+  idTarget.texture.colorSpace = THREE.NoColorSpace;
+
+  const countryByCode = new Map(countries.map((c) => [c.code, c]));
+  const idByCode = new Map(countries.map((c, i) => [c.code, i + 1]));
+  if (countries.length > 254) throw new Error('Zen id pass supports at most 254 countries');
+
+  const stateData = new Float32Array(STATE_WIDTH * 4);
+  const stateTexture = new THREE.DataTexture(stateData, STATE_WIDTH, 1, THREE.RGBAFormat, THREE.FloatType);
+  stateTexture.minFilter = THREE.NearestFilter;
+  stateTexture.magFilter = THREE.NearestFilter;
+  stateTexture.generateMipmaps = false;
+  stateTexture.needsUpdate = true;
+
+  const idMaterial = new THREE.ShaderMaterial({
+    uniforms: {},
+    vertexShader: /* glsl */ `
+      attribute float aId;
+      varying float vId;
+      void main() {
+        vId = aId;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vId;
+      void main() {
+        gl_FragColor = vec4(vId / 255.0, 0.0, 0.0, 1.0);
+      }
+    `,
+    depthTest: true,
+    depthWrite: true,
+    side: THREE.FrontSide,
+  });
+  const idScene = new THREE.Scene();
+  const idGeometries = [prepared.land, prepared.micro.enlarged, prepared.crimea.ukraine].map((group) => {
+    const geometry = idGeometry(group, field, idByCode);
+    const mesh = new THREE.Mesh(geometry, idMaterial);
+    idScene.add(mesh);
+    return geometry;
+  });
+
+  const materials = createZenMaterials(
+    heightTexture,
+    normalTexture,
+    paintTexture,
+    idTarget.texture,
+    STATE_WIDTH,
+    stateTexture,
+  );
   const sphere = new THREE.Mesh(displacedSphere(field), materials.cork);
   scene.add(sphere);
 
-  const borderMaterial = new THREE.LineBasicMaterial({
-    color: new THREE.Color('#432a15'),
-    transparent: true,
-    opacity: 0.62,
-    depthWrite: false,
-  });
-  const borders = new THREE.LineSegments(borderGeometry(prepared, field), borderMaterial);
-  borders.renderOrder = 4;
-  scene.add(borders);
-
-  const paints = new Map<string, PaintState>();
-  const active = new Set<PaintState>();
+  const paints = new Map<string, PaintRecord>();
+  const active = new Set<string>();
   let view: View = { lon: 10, lat: 48, zoom: 1.5 };
   let dirty = true;
+  let idDirty = true;
   let lastW = 0;
   let lastH = 0;
+
+  const writeState = (code: string, radius: number, wet: number): void => {
+    const id = idByCode.get(code);
+    const record = paints.get(code);
+    if (id === undefined || !record) return;
+    const i = id * STATE_TEXELS * 4;
+    stateData[i] = record.pin[0];
+    stateData[i + 1] = record.pin[1];
+    stateData[i + 2] = record.pin[2];
+    stateData[i + 3] = radius;
+    stateData[i + 4] = record.reveal.maxAngle;
+    stateData[i + 5] = record.reveal.feather;
+    stateData[i + 6] = record.reveal.noise;
+    stateData[i + 7] = wet;
+    stateTexture.needsUpdate = true;
+  };
+
+  const updatePaints = (now: number): boolean => {
+    let moving = false;
+    for (const code of active) {
+      const record = paints.get(code)!;
+      const elapsed = now - record.start;
+      writeState(code, revealRadius(elapsed, record.reveal.maxAngle), Math.max(0, 1 - elapsed / DRY_MS));
+      if (elapsed < Math.max(PAINT_DURATION_MS, DRY_MS) + 50) moving = true;
+      else record.done = true;
+    }
+    for (const code of active) if (paints.get(code)!.done) active.delete(code);
+    return moving;
+  };
 
   const applyCamera = (): void => {
     const distance = safeCameraDistance(view.zoom, [view.lon, view.lat], (lon, lat) =>
@@ -270,22 +289,6 @@ export async function createZenGlobe(
     (materials.cork.uniforms.uZoom as THREE.IUniform).value = view.zoom;
   };
 
-  const updatePaints = (now: number): boolean => {
-    let moving = false;
-    for (const state of active) {
-      const elapsed = now - state.start;
-      const u = state.material.uniforms;
-      u.uRadius.value = revealRadius(elapsed, state.maxAngle);
-      u.uWet.value = Math.max(0, 1 - elapsed / DRY_MS);
-      if (elapsed < Math.max(PAINT_DURATION_MS, DRY_MS) + 50) moving = true;
-      else {
-        state.done = true;
-      }
-    }
-    for (const state of active) if (state.done) active.delete(state);
-    return moving;
-  };
-
   const renderFrame = (): void => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -293,11 +296,28 @@ export async function createZenGlobe(
     if (w !== lastW || h !== lastH) {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      const buffer = renderer.getDrawingBufferSize(new THREE.Vector2());
+      idTarget.setSize(buffer.x, buffer.y);
+      (materials.cork.uniforms.uIdResolution as THREE.IUniform).value = buffer;
+      // About 1.8 CSS px of ink.
+      (materials.cork.uniforms.uBorderPx as THREE.IUniform).value = Math.max(
+        1,
+        0.9 * renderer.getPixelRatio(),
+      );
       lastW = w;
       lastH = h;
+      idDirty = true;
       dirty = true;
     }
     applyCamera();
+    renderer.info.reset();
+    if (idDirty) {
+      renderer.setRenderTarget(idTarget);
+      renderer.clear();
+      renderer.render(idScene, camera);
+      renderer.setRenderTarget(null);
+      idDirty = false;
+    }
     renderer.render(scene, camera);
     dirty = false;
   };
@@ -315,57 +335,44 @@ export async function createZenGlobe(
       view = {
         lon: wrapLon(v.lon),
         lat: clamp(v.lat, -89, 89),
-        zoom: clamp(v.zoom, MIN_ZOOM, MAX_ZOOM),
+        zoom: clamp(v.zoom, ZEN_MIN_ZOOM, MAX_ZOOM),
       };
+      idDirty = true;
       dirty = true;
     },
     getView(): View {
       return { ...view };
     },
     paint(code: string, pin: LonLat): void {
-      const country = data.countries.find((c) => c.code === code);
+      const country = countryByCode.get(code);
       if (!country) return;
-      const baseMax = maxRevealAngle(country, pin);
-      const feather = Math.max(1e-5, Math.min(0.0025, baseMax * 0.14));
-      const noise = edgeNoise(baseMax);
-      // Reach past the farthest vertex by the noise + feather, so the ragged edge
-      // still finishes over the whole country at 1.8 s.
-      const maxAngle = Math.min(Math.PI, baseMax + noise + feather);
-      let state = paints.get(code);
-      if (!state) {
-        const material = materials.paint(
-          new THREE.Vector3(...lonLatToVec(pin)),
-          maxAngle,
-          feather,
-          noise,
-        );
-        const mesh = new THREE.Mesh(paintGeometry(country, field), material);
-        mesh.renderOrder = 2;
-        scene.add(mesh);
-        state = { mesh, material, maxAngle, start: 0, done: false };
-        paints.set(code, state);
+      const reveal = paintReveal(country, pin);
+      const record = paints.get(code);
+      if (record) {
+        record.pin = lonLatToVec(pin);
+        record.reveal = reveal;
+        record.done = false;
       } else {
-        const u = state.material.uniforms;
-        (u.uPin.value as THREE.Vector3).set(...lonLatToVec(pin));
-        u.uMaxAngle.value = maxAngle;
-        u.uFeather.value = feather;
-        u.uNoise.value = noise;
-        state.maxAngle = maxAngle;
+        paints.set(code, { pin: lonLatToVec(pin), reveal, start: 0, done: false });
       }
       const reduced =
         typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      state.start = performance.now() - (reduced ? Math.max(PAINT_DURATION_MS, DRY_MS) + 100 : 0);
-      state.material.uniforms.uWet.value = reduced ? 0 : 1;
-      state.done = false;
-      active.add(state);
+      const now = performance.now();
+      const state = paints.get(code)!;
+      state.start = now - (reduced ? Math.max(PAINT_DURATION_MS, DRY_MS) + 100 : 0);
+      writeState(code, reduced ? reveal.maxAngle : 0, reduced ? 0 : 1);
+      active.add(code);
+      updatePaints(now);
       dirty = true;
     },
     finishPaint(): void {
-      const now = performance.now();
-      for (const state of active) {
-        state.start = now - Math.max(PAINT_DURATION_MS, DRY_MS) - 100;
-        state.material.uniforms.uWet.value = 0;
+      for (const code of active) {
+        const record = paints.get(code)!;
+        record.start = performance.now() - Math.max(PAINT_DURATION_MS, DRY_MS) - 100;
+        writeState(code, record.reveal.maxAngle, 0);
+        record.done = true;
       }
+      active.clear();
       dirty = true;
     },
     surfaceHeight(lon: number, lat: number): number {
@@ -393,13 +400,15 @@ export async function createZenGlobe(
     },
     dispose(): void {
       cancelAnimationFrame(raf);
-      for (const state of paints.values()) {
-        state.mesh.geometry.dispose();
-        state.material.dispose();
-      }
-      borders.geometry.dispose();
-      borderMaterial.dispose();
+      for (const geometry of idGeometries) geometry.dispose();
+      idMaterial.dispose();
+      idTarget.dispose();
+      stateTexture.dispose();
       sphere.geometry.dispose();
+      materials.cork.dispose();
+      heightTexture.dispose();
+      normalTexture.dispose();
+      paintTexture.dispose();
       renderer.dispose();
     },
   };

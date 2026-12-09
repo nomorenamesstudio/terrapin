@@ -1,0 +1,38 @@
+{
+  "source": "NOAA ETOPO 2022 60 arc-second (subsampled 5:1) + NASA Blue Marble",
+  "relief": 30,
+  "height": {
+    "width": 2048,
+    "height": 1024,
+    "encodedMin": -12000,
+    "encodedMax": 9000,
+    "actualMin": -9936.5537109375,
+    "actualMax": 6178.24755859375
+  },
+  "normal": {
+    "width": 4096,
+    "height": 2048
+  },
+  "painted": {
+    "width": 4096,
+    "height": 2048
+  },
+  "checks": {
+    "everest": 5936.501401468472,
+    "mariana": -9511.172573394162,
+    "andes": 3731.6208767361513,
+    "italy": 319.4594264089464,
+    "bering": -47.37619563679614
+  },
+  "files": {
+    "height.webp": 2707392,
+    "normal.webp": 1184546,
+    "paint.webp": 247998
+  },
+  "sourceBytes": {
+    "etopo": 37382764,
+    "blueMarble": 2308163,
+    "total": 39690927
+  },
+  "downloadedThisRun": 0
+}

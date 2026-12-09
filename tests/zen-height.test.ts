@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   normalFromHeight,
   resampleElevation,
 } from '../src/zen/height';
+import { HEIGHT_H, HEIGHT_W, NORMAL_H, NORMAL_W } from '../src/zen/config';
 import type { HeightField } from '../src/zen/height';
 
 const fieldOf = (data: number[], width: number, height: number): HeightField => ({
@@ -118,16 +119,16 @@ describe('normal map from height', () => {
 
 // The baked maps are part of the deliverable; these checks are the geographic
 // orientation test: a mirrored or flipped bake cannot pass them.
-const PNG = 'public/zen/height.png';
-const hasAssets = existsSync(PNG);
+const HEIGHT = 'public/zen/height.webp';
+const hasAssets = existsSync(HEIGHT);
 
 describe.skipIf(!hasAssets)('baked height map orientation', () => {
   let field: HeightField;
 
-  it('has the expected 4k equirectangular shape', async () => {
-    const { data, info } = await sharp(PNG).raw().toBuffer({ resolveWithObject: true });
-    expect(info.width).toBeLessThanOrEqual(4096);
-    expect(info.height).toBeLessThanOrEqual(2048);
+  it('has a compact 2k equirectangular shape', async () => {
+    const { data, info } = await sharp(HEIGHT).raw().toBuffer({ resolveWithObject: true });
+    expect(info.width).toBe(HEIGHT_W);
+    expect(info.height).toBe(HEIGHT_H);
     expect(info.width / info.height).toBeCloseTo(2, 2);
     field = decodeHeightPixels(data, info.width, info.height, info.channels);
   });
@@ -164,19 +165,43 @@ describe.skipIf(!hasAssets)('baked height map orientation', () => {
     expect(heightAt(field, 180, 0)).toBeCloseTo(heightAt(field, -180, 0), 0);
   });
 
-  it('ships a normal map at the same resolution', async () => {
-    const { data, info } = await sharp('public/zen/normal.png').raw().toBuffer({
+  it('ships a normal map with more shading detail than the height map', async () => {
+    const { data, info } = await sharp('public/zen/normal.webp').raw().toBuffer({
       resolveWithObject: true,
     });
-    expect(info.width).toBe(field.width);
-    expect(info.height).toBe(field.height);
+    expect(info.width).toBe(NORMAL_W);
+    expect(info.height).toBe(NORMAL_H);
+    expect(info.width).toBeGreaterThan(field.width);
+    expect(info.height).toBeGreaterThan(field.height);
     expect(data.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the whole Zen texture download under 6 MB', () => {
+    const files = ['height.webp', 'normal.webp', 'paint.webp'];
+    const total = files.reduce((sum, name) => sum + statSync(`public/zen/${name}`).size, 0);
+    expect(total).toBeLessThanOrEqual(6_000_000);
   });
 });
 
 describe('artifacts', () => {
   it('ships the painterly Blue Marble', async () => {
-    const png = readFileSync('public/zen/paint.jpg');
-    expect(png.length).toBeGreaterThan(100_000);
+    const paint = readFileSync('public/zen/paint.webp');
+    expect(paint.length).toBeGreaterThan(100_000);
+  });
+
+  it('has no water-blue texels left in the painterly bake', async () => {
+    const { data, info } = await sharp('public/zen/paint.webp').raw().toBuffer({
+      resolveWithObject: true,
+    });
+    let blue = 0;
+    for (let i = 0; i < info.width * info.height; i++) {
+      const r = data[i * 3];
+      const g = data[i * 3 + 1];
+      const b = data[i * 3 + 2];
+      if (b > r + 8 && b > g) blue++;
+    }
+    // Sea has no place in this texture: it is only sampled inside a painted
+    // country, and a blue texel there would be a coastal fringe.
+    expect(blue / (info.width * info.height)).toBeLessThan(0.00005);
   });
 });

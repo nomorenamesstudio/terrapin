@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { kuwahara } from '../scripts/build-zen.ts';
+import { dilateLand, kuwahara } from '../scripts/build-zen.ts';
+
+describe('coastal paint dilation', () => {
+  it('bleeds land colour into the sea so a painted coast has no blue fringe', () => {
+    const w = 9;
+    const h = 9;
+    const rgb = new Uint8Array(w * h * 3);
+    const land = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      rgb[i * 3] = 20;
+      rgb[i * 3 + 1] = 60;
+      rgb[i * 3 + 2] = 160; // sea blue
+    }
+    for (let y = 3; y <= 5; y++)
+      for (let x = 3; x <= 5; x++) {
+        land[y * w + x] = 1;
+        const i = (y * w + x) * 3;
+        rgb[i] = 200;
+        rgb[i + 1] = 140;
+        rgb[i + 2] = 60;
+      }
+    dilateLand(rgb, land, w, h, 3);
+    // One pixel outside the island is now land-coloured, not blue.
+    const near = (4 * w + 6) * 3;
+    expect(rgb[near]).toBeGreaterThan(150);
+    expect(rgb[near + 2]).toBeLessThan(120);
+    // Far out in the sea the original blue survives.
+    const far = (8 * w + 8) * 3;
+    expect(rgb[far + 2]).toBeGreaterThan(120);
+  });
+});
 
 describe('Kuwahara paint filter', () => {
   it('keeps a hard edge instead of blurring it into grey', () => {

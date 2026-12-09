@@ -25,3 +25,31 @@ export function maxRevealAngle(country: Country, pin: LonLat): number {
 export function edgeNoise(maxAngle: number): number {
   return Math.min(maxAngle * 0.28, 0.11);
 }
+
+export type PaintReveal = { maxAngle: number; feather: number; noise: number };
+
+/** The reveal numbers for one country painted from one pin. */
+export function paintReveal(country: Country, pin: LonLat): PaintReveal {
+  const baseMax = maxRevealAngle(country, pin);
+  const feather = Math.max(1e-5, Math.min(0.0025, baseMax * 0.14));
+  const noise = edgeNoise(baseMax);
+  // Reach past the farthest vertex by the noise + feather, so the ragged edge
+  // still finishes over the whole country at 1.8 s.
+  const maxAngle = Math.min(Math.PI, baseMax + noise + feather);
+  return { maxAngle, feather, noise };
+}
+
+/**
+ * Alpha at one surface point, mirroring the paint shader. `noiseValue` is the
+ * signed fbm offset in [-0.5, 0.5]; the shader's edge is radius + noiseValue*noise.
+ */
+export function revealAlpha(
+  angle: number,
+  radius: number,
+  reveal: PaintReveal,
+  noiseValue: number,
+): number {
+  const edge = radius + noiseValue * reveal.noise;
+  const t = clamp((angle - (edge - reveal.feather)) / reveal.feather, 0, 1);
+  return 1 - t * t * (3 - 2 * t);
+}

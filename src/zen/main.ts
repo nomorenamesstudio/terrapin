@@ -1,6 +1,6 @@
 import '@fontsource/fraunces/latin-800.css';
 import '@fontsource/figtree/latin-500.css';
-import { countryAt } from '../data/hitTest';
+import { activeWorld, countryAt } from '../data/hitTest';
 import { loadWorld } from '../data/loadWorld';
 import { attachControls } from '../globe/controls';
 import { createZenGlobe } from './globe';
@@ -31,13 +31,17 @@ async function main(): Promise<void> {
   const { data, geometry } = await loadWorld(
     new URL('data/world.json', document.baseURI).href,
   );
-  const globe = await createZenGlobe(canvas, data, geometry);
+  // Zen is a relaxing mode: the enlarged small states make Vatican, Monaco and the
+  // island states hittable, and hit testing uses exactly the shapes the id pass draws.
+  const active = activeWorld(data, true);
+  const globe = await createZenGlobe(canvas, active.countries, geometry);
 
   let view: View = { lon: 10, lat: 48, zoom: 1.35 };
   globe.setView(view);
+  view = globe.getView();
 
   const paintCentre = (): Country | null => {
-    const country = countryAt(data, [view.lon, view.lat]);
+    const country = countryAt(active, [view.lon, view.lat]);
     if (country) {
       globe.paint(country.code, [view.lon, view.lat]);
       status.textContent = country.name;
@@ -53,16 +57,16 @@ async function main(): Promise<void> {
     canvas,
     () => view,
     (next) => {
-      view = next;
       globe.setView(next);
+      view = globe.getView();
     },
     paintCentre,
   );
 
   window.zen = {
     setView(next: View): void {
-      view = { ...next };
-      globe.setView(view);
+      globe.setView(next);
+      view = globe.getView();
     },
     getView(): View {
       return globe.getView();
