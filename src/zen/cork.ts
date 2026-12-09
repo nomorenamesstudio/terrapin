@@ -208,6 +208,10 @@ const sharedUniforms = (): Record<string, THREE.IUniform> => ({
   uAmbDown: { value: new THREE.Color('#b9ab95').convertSRGBToLinear() },
   uBorderColor: { value: new THREE.Color('#2b1a0d').convertSRGBToLinear() },
   uBorderStrength: { value: 0.62 },
+  uBordersVisible: { value: 1 },
+  uCoastStrength: { value: 0.62 },
+  uPlayableMap: { value: null },
+  uGreyUnplayable: { value: 0 },
   uFacetLevel: { value: 4 },
   uFacetTilt: { value: 0.55 },
   uFacetMix: { value: 0.32 },
@@ -283,6 +287,10 @@ export function createZenMaterials(
       uniform vec3 uCorkSeaDeep;
       uniform vec3 uBorderColor;
       uniform float uBorderStrength;
+      uniform float uBordersVisible;
+      uniform float uCoastStrength;
+      uniform sampler2D uPlayableMap;
+      uniform float uGreyUnplayable;
       uniform float uZoom;
       uniform float uFacetLevel;
       uniform float uFacetTilt;
@@ -357,6 +365,17 @@ export function createZenMaterials(
 
       float countryId(vec2 uv) {
         return floor(texture2D(uIdMap, clamp(uv, vec2(0.0), vec2(1.0))).r * 255.0 + 0.5);
+      }
+
+      float countryPlayable(float id) {
+        return texture2D(uPlayableMap, vec2((id + 0.5) / 256.0, 0.5)).r;
+      }
+
+      // 0 = no edge, 1 = border between two countries, 2 = coast against the sea.
+      float edgeCode(vec2 uv, float id) {
+        float nid = countryId(uv);
+        if (abs(nid - id) < 0.5) return 0.0;
+        return ((id > 0.5) == (nid > 0.5)) ? 1.0 : 2.0;
       }
 
       void main() {
@@ -449,6 +468,15 @@ export function createZenMaterials(
         float grain = dot(alb, vec3(0.299, 0.587, 0.114));
         vec3 seaBase = seaDye * (0.60 + 0.85 * grain);
         vec3 landBase = uCorkLand * alb * 1.22;
+        // Land outside the active Speedrun region is dyed a grey-brown cork. It keeps
+        // the grain and the relief, so it reads as unpainted material rather than as
+        // one of the playable countries. Zen leaves this mix at zero.
+        float playable = 1.0;
+        if (uGreyUnplayable > 0.5 && id > 0.5) playable = countryPlayable(id);
+        float unplayable = (1.0 - playable) * step(0.5, id) * land * uGreyUnplayable;
+        float landLum = dot(landBase, vec3(0.299, 0.587, 0.114));
+        vec3 dyedLand = mix(vec3(landLum), vec3(landLum) * vec3(0.92, 0.87, 0.80), 0.45) * 0.92;
+        landBase = mix(landBase, dyedLand, unplayable);
         vec3 base = mix(seaBase, landBase, land) * valley;
         base *= 0.98 + facet.jitter;
         vec3 n = normalize(reliefN + corkT * 0.9 * mix(0.72, 1.0, land));
@@ -496,19 +524,38 @@ export function createZenMaterials(
 
         // Inked borders: an id edge within a pixel or two, so the line follows the
         // fill exactly and stays readable at high device pixel ratios without any
-        // border triangles.
+        // border triangles. Coasts always stay inked; country borders follow the
+        // level, so Hard keeps a coastline without any country lines.
         vec2 t = uBorderPx / uIdResolution;
         vec2 d = t * 0.7071;
-        float ink = 0.0;
-        ink = max(ink, step(0.5, abs(countryId(idUv + vec2(t.x, 0.0)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv - vec2(t.x, 0.0)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv + vec2(0.0, t.y)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv - vec2(0.0, t.y)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv + d) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv + vec2(d.x, -d.y)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv + vec2(-d.x, d.y)) - id)));
-        ink = max(ink, step(0.5, abs(countryId(idUv - d) - id)));
-        col = mix(col, uBorderColor, ink * uBorderStrength);
+        float borderInk = 0.0;
+        float coastInk = 0.0;
+        float code = edgeCode(idUv + vec2(t.x, 0.0), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv - vec2(t.x, 0.0), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv + vec2(0.0, t.y), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv - vec2(0.0, t.y), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv + d, id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv + vec2(d.x, -d.y), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv + vec2(-d.x, d.y), id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        code = edgeCode(idUv - d, id);
+        borderInk = max(borderInk, step(0.5, code) * step(code, 1.5));
+        coastInk = max(coastInk, step(1.5, code));
+        float ink = max(borderInk * uBorderStrength * uBordersVisible, coastInk * uCoastStrength);
+        col = mix(col, uBorderColor, ink);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

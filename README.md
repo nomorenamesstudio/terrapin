@@ -25,6 +25,10 @@ Every run opens with a 3-2-1 count-in. The timer starts when the first flag appe
 
 Hard keeps the painted coastlines and terrain; it only drops the country border lines. A wrong commit costs 2 seconds at every level.
 
+### Globe style
+
+Settings has a **Globe style** choice: **Atlas** (the default painted globe), **Low-poly** (the loader's faceted look) and **Cork**. Atlas and Low-poly share the same shapes, borders and hit testing as before. Cork reuses Zen's carved cork relief and painterly fill for Speedrun: a correct commit fills instantly instead of spreading, countries outside the chosen region become grey-brown cork, and Hard keeps the relief and blue sea but drops the country border lines. The Cork assets (NOAA ETOPO relief, normal map, paint and cork tiles, about 4.6 MB) load only when Cork is chosen or Zen starts; a failed load falls back to Atlas with a message. The share card is always the dark Atlas poster whatever style you play.
+
 ### Zen mode
 
 The start screen has a **Speedrun / Zen** switch. Speedrun is the default and your choice is remembered. A share link always opens Speedrun.
@@ -33,7 +37,7 @@ Zen has two levels: **Easy** (the flag with the country name) and **Normal** (th
 
 Progress is saved on this device after every placement, per region, level and set of World view extras. Reopening Zen restores the painted countries, the planted flags and the same remaining order. **Start over** asks for confirmation; the back arrow does not, because progress is already saved. Zen never writes Speedrun best times or statistics.
 
-Zen's code and textures load only when you choose it, so the Speedrun start stays light. Its cork relief is NOAA ETOPO, exaggerated so mountains read, with a normal map for detail. Sound is synthesised with Web Audio only: a cork tap, a rising pentatonic note per placement and a very quiet ambient pad. It starts only after a gesture, the mute button is remembered, and sound sleeps when the tab is hidden. Under reduced motion the paint appears at once and there is no wobble.
+Zen's code and textures load only when you choose it, so the Speedrun start stays light. Its cork relief is NOAA ETOPO, exaggerated so mountains read, with a normal map for detail. The same cork renderer can be chosen as Speedrun's Cork globe style in Settings. Sound is synthesised with Web Audio only: a cork tap, a rising pentatonic note per placement and a very quiet ambient pad. It starts only after a gesture, the mute button is remembered, and sound sleeps when the tab is hidden. Under reduced motion the paint appears at once and there is no wobble.
 
 ### Regions
 
@@ -137,7 +141,7 @@ The game runs entirely in your browser. There’s no account, backend, analytics
 Everything the game remembers sits in `localStorage` on this device:
 
 - `terrapin.theme` — System, Light or Dark.
-- `terrapin.globeStyle` — Atlas or Low-poly.
+- `terrapin.globeStyle` — Atlas, Low-poly or Cork.
 - `terrapin.mode` — Speedrun or Zen.
 - `terrapin.region` — the last region you picked.
 - `terrapin.extras` — the optional World view countries you turned on.
@@ -154,8 +158,8 @@ The reset in Statistics clears the history and best times; Zen progress is separ
 | Asset | Used for | Licence |
 |---|---|---|
 | Natural Earth 5.1.2 | country shapes, borders and coastlines | public domain |
-| NOAA ETOPO 2022 60 arc-second | Zen cork relief and bathymetry | public domain |
-| NASA Blue Marble Next Generation, August 2004, topography and bathymetry | painted terrain, ocean and the Zen painterly coat | public domain |
+| NOAA ETOPO 2022 60 arc-second | Zen and Cork relief and bathymetry | public domain |
+| NASA Blue Marble Next Generation, August 2004, topography and bathymetry | painted terrain, ocean and the Zen/Cork painterly coat | public domain |
 | flag-icons 7.6.0 | the 197 flags | MIT |
 | Phosphor Icons 2.1.1 | UI icons | MIT |
 | Fraunces 5.3.1 | display type | SIL Open Font License 1.1 |

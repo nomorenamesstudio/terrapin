@@ -14,6 +14,7 @@ import light from '@phosphor-icons/core/assets/bold/sun-bold.svg?raw';
 import dark from '@phosphor-icons/core/assets/bold/moon-bold.svg?raw';
 import atlas from '@phosphor-icons/core/assets/bold/globe-bold.svg?raw';
 import lowpoly from '@phosphor-icons/core/assets/bold/polygon-bold.svg?raw';
+import grains from '@phosphor-icons/core/assets/bold/grains-bold.svg?raw';
 import stats from '@phosphor-icons/core/assets/bold/chart-line-up-bold.svg?raw';
 
 export type IconName =
@@ -32,6 +33,7 @@ export type IconName =
   | 'dark'
   | 'atlas'
   | 'lowpoly'
+  | 'cork'
   | 'stats';
 
 const SVGS: Record<IconName, string> = {
@@ -50,6 +52,7 @@ const SVGS: Record<IconName, string> = {
   dark,
   atlas,
   lowpoly,
+  cork: grains,
   stats,
 };
 

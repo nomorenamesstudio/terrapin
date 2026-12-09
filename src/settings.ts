@@ -11,7 +11,7 @@ import {
 // value is validated, so storage can never break the app.
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
-export type GlobeStyle = 'atlas' | 'lowpoly';
+export type GlobeStyle = 'atlas' | 'lowpoly' | 'cork';
 export type ModeChoice = 'speedrun' | 'zen';
 export type ZenLevel = 'easy' | 'normal';
 
@@ -20,7 +20,7 @@ export const DEFAULT_GLOBE_STYLE: GlobeStyle = 'atlas';
 export const DEFAULT_MODE: ModeChoice = 'speedrun';
 export const DEFAULT_ZEN_LEVEL: ZenLevel = 'easy';
 export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
-export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly'];
+export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly', 'cork'];
 export const MODE_CHOICES: readonly ModeChoice[] = ['speedrun', 'zen'];
 export const ZEN_LEVELS: readonly ZenLevel[] = ['easy', 'normal'];
 export const THEME_KEY = 'terrapin.theme';

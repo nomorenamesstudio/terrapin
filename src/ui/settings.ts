@@ -21,11 +21,20 @@ const THEME_ICON: Record<ThemeChoice, 'system' | 'light' | 'dark'> = {
   light: 'light',
   dark: 'dark',
 };
-const STYLE_LABEL: Record<GlobeStyle, string> = { atlas: 'Atlas', lowpoly: 'Low-poly' };
-const STYLE_ICON: Record<GlobeStyle, 'atlas' | 'lowpoly'> = { atlas: 'atlas', lowpoly: 'lowpoly' };
+const STYLE_LABEL: Record<GlobeStyle, string> = {
+  atlas: 'Atlas',
+  lowpoly: 'Low-poly',
+  cork: 'Cork',
+};
+const STYLE_ICON: Record<GlobeStyle, 'atlas' | 'lowpoly' | 'cork'> = {
+  atlas: 'atlas',
+  lowpoly: 'lowpoly',
+  cork: 'cork',
+};
 const STYLE_HINT: Record<GlobeStyle, string> = {
   atlas: 'Painted terrain, borders and coastlines.',
   lowpoly: 'Flat faceted colours with soft light, like the loader.',
+  cork: 'Carved cork relief and a painterly fill, like Zen.',
 };
 
 export function createSettingsScreen(opts: {
@@ -37,7 +46,7 @@ export function createSettingsScreen(opts: {
   onStyle(style: GlobeStyle): void;
   onExtras(extras: ExtraCode[]): void;
   onCrimea(choice: CrimeaChoice): void;
-}): { open(): void; close(): void } {
+}): { open(): void; close(): void; setStyle(style: GlobeStyle, note?: string): void } {
   const el = document.createElement('div');
   el.id = 'settings-screen';
   el.hidden = true;
@@ -89,11 +98,12 @@ export function createSettingsScreen(opts: {
         <p>The full list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional in World view. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
         <ul class="sources">
           <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
-          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen cork relief and bathymetry, exaggerated so mountains read.</li>
-          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen pin reveals.</li>
+          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen and Cork relief and bathymetry, exaggerated so mountains read.</li>
+          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen and Cork globes reveal.</li>
           <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
           <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
         </ul>
+        <p>Atlas paints the globe with satellite terrain, Low-poly follows the loader, and Cork uses the same carved NOAA relief as Zen.</p>
         <h3>How the disputed places are drawn</h3>
         <ul class="exceptions">
           <li>Crimea is drawn as Ukraine, or as Russia when you choose it in World view.</li>
@@ -116,13 +126,14 @@ export function createSettingsScreen(opts: {
   const crimeaGroup = el.querySelector<HTMLElement>('#settings-crimea')!;
   const back = el.querySelector<HTMLButtonElement>('#btn-settings-back')!;
   const startScreen = document.querySelector<HTMLElement>('#start-screen');
+  let styleNote: string | null = null;
 
   const paint = (): void => {
     for (const b of themeGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.theme === opts.theme));
     for (const b of styleGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.style === opts.style));
-    styleHint.textContent = STYLE_HINT[opts.style];
+    styleHint.textContent = styleNote ?? STYLE_HINT[opts.style];
     for (const input of extrasGroup.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
       input.checked = opts.extras.includes(input.value as ExtraCode);
     for (const input of crimeaGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
@@ -141,6 +152,7 @@ export function createSettingsScreen(opts: {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-style]');
     if (!btn) return;
     opts.style = btn.dataset.style as GlobeStyle;
+    styleNote = null;
     paint();
     opts.onStyle(opts.style);
   });
@@ -214,5 +226,10 @@ export function createSettingsScreen(opts: {
       back.focus();
     },
     close,
+    setStyle(style: GlobeStyle, note?: string): void {
+      opts.style = style;
+      styleNote = note ?? null;
+      paint();
+    },
   };
 }

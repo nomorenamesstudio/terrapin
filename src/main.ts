@@ -69,6 +69,7 @@ async function main(): Promise<void> {
   // script already set the page's theme so there is no flash of the wrong one.
   let themeChoice = loadThemeChoice();
   let globeStyle = loadGlobeStyle();
+  let styleBusy = false;
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const applyTheme = (): void => {
     const resolved = resolveTheme(themeChoice, systemDark.matches);
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
     globe.setTheme(resolved);
   };
   applyTheme();
-  globe.setGlobeStyle(globeStyle);
+  const initialStyleReady = globe.setGlobeStyle(globeStyle);
   // One source of truth for shapes: the same region set feeds drawing and judging.
   let codes = activeCodes(region, extras);
   let TOTAL = codes.length;
@@ -149,6 +150,42 @@ async function main(): Promise<void> {
     stats.open(region, level);
   }
 
+  function showCorkLoading(): HTMLElement {
+    const el = document.createElement('div');
+    el.id = 'cork-loading';
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Preparing the cork globe');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML =
+      '<div class="zen-loading-inner"><span class="zen-loading-glow" aria-hidden="true"></span><p>Preparing the cork globe\u2026</p></div>';
+    document.body.append(el);
+    return el;
+  }
+
+  async function applyGlobeStyle(style: GlobeStyle): Promise<void> {
+    if (styleBusy) return;
+    styleBusy = true;
+    const loading = style === 'cork' ? showCorkLoading() : null;
+    try {
+      const ok = await globe.setGlobeStyle(style);
+      if (ok) {
+        globeStyle = style;
+        saveGlobeStyle(style);
+      } else {
+        // Cork is the only style that can fail to load: fall back to Atlas, remember
+        // what is actually on screen, and say so in both places it can be seen.
+        globeStyle = 'atlas';
+        saveGlobeStyle('atlas');
+        settings.setStyle('atlas', 'Cork could not load. Atlas is showing.');
+        startScreen.notice('Cork could not load. Atlas is showing.');
+      }
+    } finally {
+      loading?.remove();
+      styleBusy = false;
+    }
+    requestRender();
+  }
+
   const settings = createSettingsScreen({
     theme: themeChoice,
     style: globeStyle,
@@ -161,10 +198,7 @@ async function main(): Promise<void> {
       requestRender();
     },
     onStyle: (style: GlobeStyle) => {
-      globeStyle = style;
-      saveGlobeStyle(style);
-      globe.setGlobeStyle(style);
-      requestRender();
+      void applyGlobeStyle(style);
     },
     onExtras: (next: ExtraCode[]) => {
       extras = next;
@@ -677,11 +711,24 @@ async function main(): Promise<void> {
       view: (): View => globe.getView(),
       snapshot: (): string => globe.snapshot(),
       stats: (): Record<string, unknown> => globe.stats(),
-      setStyle: (style: GlobeStyle): void => {
-        globeStyle = style;
-        saveGlobeStyle(style);
-        globe.setGlobeStyle(style);
+      setStyle: (style: GlobeStyle): Promise<boolean> => applyGlobeStyle(style).then(() => globeStyle === style),
+      bench: (frames = 30): { frames: number; ms: number; fps: number } => {
+        const v = globe.getView();
+        const target = document.querySelector<HTMLCanvasElement>(
+          globeStyle === 'cork' ? '#globe-cork' : '#globe',
+        );
+        const gl = target?.getContext('webgl2');
+        const pixel = new Uint8Array(4);
+        const started = performance.now();
+        for (let i = 0; i < frames; i++) {
+          globe.setView({ ...v, lon: v.lon + i * 0.15 });
+          globe.render();
+          if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
+        const ms = performance.now() - started;
+        globe.setView(v);
         requestRender();
+        return { frames, ms, fps: (frames / Math.max(1, ms)) * 1000 };
       },
       state: (): Record<string, unknown> => ({
         seed,
@@ -702,6 +749,7 @@ async function main(): Promise<void> {
         playing,
         replayIndex: playbackIndex,
         planted: pins.count(),
+        painted: globe.painted(),
         pendingFrame: playing || frame !== 0 || playbackFrame !== 0,
         shareReady: shareFile !== null,
       }),
@@ -709,8 +757,15 @@ async function main(): Promise<void> {
   }
 
   // Texture uploads are sliced inside ready; only then draw the first full frame and
-  // reveal the (still empty) start screen.
+  // reveal the (still empty) start screen. A saved Cork style loads here, with the
+  // loader still covering the wait; if it fails, Atlas is the shown and saved style.
   await globe.ready;
+  if (!(await initialStyleReady)) {
+    globeStyle = 'atlas';
+    saveGlobeStyle('atlas');
+    settings.setStyle('atlas', 'Cork could not load. Atlas is showing.');
+    startScreen.notice('Cork could not load. Atlas is showing.');
+  }
   globe.render();
   pins.update();
   document.querySelector('#loader')?.remove();

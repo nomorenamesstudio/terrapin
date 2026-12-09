@@ -14,6 +14,8 @@ import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
 import { applyPlayable } from './prepare';
+import { regionWorld } from '../data/hitTest';
+import type { CorkGlobe } from './cork-globe';
 import type {
   BorderData,
   CountryGroup,
@@ -54,7 +56,7 @@ const GLOW = '235,215,160';
 const FILL_LIFT = 1.00008;
 const MICRO_FILL_LIFT = 1.00025;
 
-export function createGlobe(
+export function createAtlasGlobe(
   canvas: HTMLCanvasElement,
   data: WorldData,
   prepared: PreparedGeometry,
@@ -865,4 +867,225 @@ function glowTexture(): THREE.Texture {
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
+}
+
+// The app-facing globe: Atlas and Low-poly are the always-loaded renderer above;
+// Cork is the shared Zen renderer, imported and fetched only when it is chosen. The
+// Atlas renderer stays alive behind Cork so the share card can always be the dark
+// Atlas poster without a second full implementation.
+export function createGlobe(
+  canvas: HTMLCanvasElement,
+  data: WorldData,
+  prepared: PreparedGeometry,
+): {
+  setView(v: View): void;
+  getView(): View;
+  setBordersVisible(b: boolean): void;
+  setMicrostatesEnlarged(b: boolean): void;
+  setPlayable(codes: ReadonlySet<string>): void;
+  setCrimea(choice: CrimeaChoice): void;
+  setStartView(v: View): void;
+  setTheme(theme: ResolvedTheme): void;
+  setGlobeStyle(style: GlobeStyle): Promise<boolean>;
+  fillCountry(code: string): void;
+  reset(): void;
+  render(): void;
+  ready: Promise<void>;
+  snapshot(): string;
+  project(p: LonLat): { x: number; y: number; visible: boolean };
+  renderCard(
+    width: number,
+    height: number,
+    view: View,
+  ): {
+    canvas: HTMLCanvasElement;
+    project(p: LonLat): { x: number; y: number; visible: boolean };
+  };
+  onReset(cb: () => void): void;
+  stats(): { calls: number; triangles: number };
+  painted(): number;
+} {
+  const atlas = createAtlasGlobe(canvas, data, prepared);
+  let style: GlobeStyle = 'atlas';
+  let view: View = atlas.getView();
+  let startView: View = { ...view };
+  let bordersVisible = true;
+  let microstatesEnlarged = false;
+  let playable = new Set<string>();
+  let crimea: CrimeaChoice = 'ukraine';
+  let theme: ResolvedTheme = 'dark';
+  const fills = new Set<string>();
+  const resetCallbacks: (() => void)[] = [];
+  const active = (): Country[] =>
+    regionWorld(data, playable, microstatesEnlarged, crimea).countries;
+
+  let cork: CorkGlobe | null = null;
+  let corkCanvas: HTMLCanvasElement | null = null;
+  let loading: Promise<boolean> | null = null;
+
+  const showAtlas = (): void => {
+    canvas.style.visibility = '';
+    if (corkCanvas) corkCanvas.remove();
+    corkCanvas = null;
+    cork?.dispose();
+    cork = null;
+  };
+
+  const loadCork = (): Promise<boolean> => {
+    if (cork) return Promise.resolve(true);
+    if (loading) return loading;
+    loading = (async () => {
+      const el = document.createElement('canvas');
+      el.id = 'globe-cork';
+      el.className = 'globe-layer';
+      el.setAttribute('aria-hidden', 'true');
+      canvas.after(el);
+      try {
+        const { createCorkGlobe } = await import('./cork-globe');
+        const globe = await createCorkGlobe(el, active(), prepared, {
+          // Speedrun's closest approach, so true-size microstates stay reachable.
+          minZoom: MIN_ZOOM,
+          // A lighter grid than Zen: the baked normal map keeps the relief reading.
+          segments: 192,
+          rings: 96,
+          animate: false,
+          theme,
+          crimea,
+          vatican: playable.has('VA'),
+          grayUnplayable: true,
+          bordersVisible,
+          microstatesEnlarged,
+          startView,
+          coastStrength: 0.48,
+        });
+        globe.setView(view);
+        globe.setPlayable(playable);
+        globe.setCountries(active());
+        globe.setMicrostatesEnlarged(microstatesEnlarged);
+        globe.setCrimea(crimea);
+        globe.setBordersVisible(bordersVisible);
+        globe.setTheme(theme);
+        globe.setStartView(startView);
+        globe.setView(view);
+        for (const code of fills) globe.fillCountry(code);
+        cork = globe;
+        corkCanvas = el;
+        canvas.style.visibility = 'hidden';
+        return true;
+      } catch (error) {
+        console.error(error);
+        el.remove();
+        return false;
+      } finally {
+        loading = null;
+      }
+    })();
+    return loading;
+  };
+
+  return {
+    setView(v: View): void {
+      view = v;
+      (cork ?? atlas).setView(v);
+    },
+    getView(): View {
+      return (cork ?? atlas).getView();
+    },
+    setBordersVisible(b: boolean): void {
+      bordersVisible = b;
+      atlas.setBordersVisible(b);
+      cork?.setBordersVisible(b);
+    },
+    setMicrostatesEnlarged(b: boolean): void {
+      microstatesEnlarged = b;
+      atlas.setMicrostatesEnlarged(b);
+      if (cork) {
+        cork.setMicrostatesEnlarged(b);
+        cork.setCountries(active());
+      }
+    },
+    setPlayable(codes: ReadonlySet<string>): void {
+      playable = new Set(codes);
+      atlas.setPlayable(codes);
+      if (cork) {
+        cork.setPlayable(codes);
+        cork.setCountries(active());
+      }
+    },
+    setCrimea(choice: CrimeaChoice): void {
+      crimea = choice;
+      atlas.setCrimea(choice);
+      if (cork) {
+        cork.setCrimea(choice);
+        cork.setCountries(active());
+      }
+    },
+    setStartView(v: View): void {
+      startView = { ...v };
+      view = { ...v };
+      atlas.setStartView(v);
+      cork?.setStartView(v);
+    },
+    setTheme(next: ResolvedTheme): void {
+      theme = next;
+      atlas.setTheme(next);
+      cork?.setTheme(next);
+    },
+    async setGlobeStyle(next: GlobeStyle): Promise<boolean> {
+      if (next === 'cork') {
+        const ok = await loadCork();
+        if (ok) {
+          style = 'cork';
+          atlas.setGlobeStyle('atlas');
+        } else {
+          // A failed cork load always falls back to Atlas, never to a hidden style.
+          style = 'atlas';
+          atlas.setGlobeStyle('atlas');
+          showAtlas();
+        }
+        return ok;
+      }
+      if (style === 'cork') showAtlas();
+      style = next;
+      atlas.setGlobeStyle(next);
+      atlas.setView(view); // return to the camera the cork globe was showing
+      return true;
+    },
+    fillCountry(code: string): void {
+      fills.add(code);
+      atlas.fillCountry(code);
+      if (cork) cork.fillCountry(code);
+    },
+    reset(): void {
+      fills.clear();
+      atlas.reset();
+      cork?.reset();
+      view = { ...startView };
+      for (const cb of resetCallbacks) cb();
+    },
+    render(): void {
+      (cork ?? atlas).render();
+    },
+    ready: atlas.ready,
+    snapshot(): string {
+      return (cork ?? atlas).snapshot();
+    },
+    project(p: LonLat): { x: number; y: number; visible: boolean } {
+      return (cork ?? atlas).project(p);
+    },
+    renderCard(width: number, height: number, v: View) {
+      // The poster is always Atlas and dark, whichever style is on screen.
+      return atlas.renderCard(width, height, v);
+    },
+    onReset(cb: () => void): void {
+      resetCallbacks.push(cb);
+    },
+    stats(): { calls: number; triangles: number } {
+      const s = (cork ?? atlas).stats();
+      return { calls: s.calls, triangles: s.triangles };
+    },
+    painted(): number {
+      return cork?.painted() ?? 0;
+    },
+  };
 }

@@ -3,6 +3,7 @@ import {
   DEFAULT_GLOBE_STYLE,
   DEFAULT_THEME,
   GLOBE_STYLE_KEY,
+  GLOBE_STYLES,
   THEME_KEY,
   loadGlobeStyle,
   loadThemeChoice,
@@ -32,6 +33,10 @@ describe('settings values', () => {
     expect(DEFAULT_GLOBE_STYLE).toBe('atlas');
   });
 
+  it('offers Atlas, Low-poly and Cork, in that order', () => {
+    expect(GLOBE_STYLES).toEqual(['atlas', 'lowpoly', 'cork']);
+  });
+
   it('accepts only the known values, and a bad or absent value falls back', () => {
     expect(parseThemeChoice('system')).toBe('system');
     expect(parseThemeChoice('light')).toBe('light');
@@ -40,7 +45,8 @@ describe('settings values', () => {
 
     expect(parseGlobeStyle('atlas')).toBe('atlas');
     expect(parseGlobeStyle('lowpoly')).toBe('lowpoly');
-    for (const bad of ['', 'Low-poly', 'globe', null]) expect(parseGlobeStyle(bad)).toBe('atlas');
+    expect(parseGlobeStyle('cork')).toBe('cork');
+    for (const bad of ['', 'Low-poly', 'Cork', 'globe', null]) expect(parseGlobeStyle(bad)).toBe('atlas');
   });
 
   it('resolves System from the live media preference and keeps an explicit choice', () => {
@@ -63,6 +69,8 @@ describe('settings values', () => {
     saveGlobeStyle('lowpoly');
     expect(loadThemeChoice()).toBe('light');
     expect(loadGlobeStyle()).toBe('lowpoly');
+    saveGlobeStyle('cork');
+    expect(loadGlobeStyle()).toBe('cork');
 
     vi.stubGlobal('localStorage', fakeStore({ [THEME_KEY]: 'sepia', [GLOBE_STYLE_KEY]: 'nope' }));
     expect(loadThemeChoice()).toBe('system');
