@@ -11,6 +11,7 @@
     "data": "node scripts/build-data.ts",
     "flags": "node scripts/copy-flags.ts",
     "texture": "node scripts/build-texture.ts",
+    "zen": "node scripts/build-zen.ts",
     "build:test": "vite build --mode test --outDir dist-test",
     "loader": "node scripts/build-loader.ts"
   },
