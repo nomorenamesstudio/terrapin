@@ -4,12 +4,18 @@
 import type { Level } from '../types';
 import { REGION_ORDER, isRegion } from '../regions';
 import type { Region } from '../regions';
+import { ALL_EXTRAS, EXTRAS_SETS, extrasKey, isAllExtras, type ExtraCode } from '../worldview';
 import { formatTime } from './run';
 import { bestKey } from './storage';
 
 export const STATS_KEY = 'terrapin.stats';
 export const MAX_HISTORY = 500;
 export const LEVELS: readonly Level[] = ['easy', 'medium', 'hard'];
+
+/** History is per extras set; the all-four set keeps the old key. */
+export function statsKey(extras: readonly ExtraCode[] = ALL_EXTRAS): string {
+  return isAllExtras(extras) ? STATS_KEY : `${STATS_KEY}.${extrasKey(extras)}`;
+}
 
 export type RunRecord = {
   region: Region;
@@ -82,31 +88,34 @@ export function parseStats(raw: string | null): StatsData {
   };
 }
 
-function read(): string | null {
+function read(extras: readonly ExtraCode[]): string | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(STATS_KEY);
+    return typeof localStorage === 'undefined'
+      ? null
+      : localStorage.getItem(statsKey(extras));
   } catch {
     return null;
   }
 }
 
-export function loadStats(): StatsData {
-  return parseStats(read());
+export function loadStats(extras: readonly ExtraCode[] = ALL_EXTRAS): StatsData {
+  return parseStats(read(extras));
 }
 
-function write(data: StatsData): void {
+function write(data: StatsData, extras: readonly ExtraCode[]): void {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STATS_KEY, JSON.stringify(data));
+    if (typeof localStorage !== 'undefined')
+      localStorage.setItem(statsKey(extras), JSON.stringify(data));
   } catch {
     // a blocked or full store simply stops recording; the game carries on
   }
 }
 
 /** Called when the first flag appears. An abandoned run stays in the started count. */
-export function recordRunStarted(): void {
-  const data = loadStats();
+export function recordRunStarted(extras: readonly ExtraCode[] = ALL_EXTRAS): void {
+  const data = loadStats(extras);
   data.started += 1;
-  write(data);
+  write(data, extras);
 }
 
 /** Called once a run reaches its last flag. Abandoned runs never call this. */
@@ -115,22 +124,25 @@ export function recordRunFinished(
   level: Level,
   totalMs: number,
   misses: number,
+  extras: readonly ExtraCode[] = ALL_EXTRAS,
 ): void {
-  const data = loadStats();
+  const data = loadStats(extras);
   data.finished += 1;
   data.misses += count(misses);
   data.runs.push({ region, level, totalMs: count(totalMs), misses: count(misses) });
   if (data.runs.length > MAX_HISTORY) data.runs.splice(0, data.runs.length - MAX_HISTORY);
-  write(data);
+  write(data, extras);
 }
 
-/** Clears history, totals and every best time on this device. */
+/** Clears history, totals and every best time on this device, in every extras set. */
 export function resetStats(): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    for (const region of REGION_ORDER)
-      for (const level of LEVELS) localStorage.removeItem(bestKey(region, level));
-    localStorage.removeItem(STATS_KEY);
+    for (const extras of EXTRAS_SETS) {
+      for (const region of REGION_ORDER)
+        for (const level of LEVELS) localStorage.removeItem(bestKey(region, level, extras));
+      localStorage.removeItem(statsKey(extras));
+    }
   } catch {
     // blocked storage: there is nothing to clear
   }

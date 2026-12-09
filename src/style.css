@@ -718,6 +718,44 @@ a:focus-visible {
   opacity: 1;
 }
 
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check-list legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--c-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.check-list label {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.check-list input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--c-yellow);
+}
+
+#settings-crimea {
+  margin-top: 16px;
+}
+
 .settings-hint {
   margin-top: 8px !important;
   color: var(--c-muted);

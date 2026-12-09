@@ -117,7 +117,7 @@
         <span>Sharpening toothpicks…</span>
         <span>Ironing the flags…</span>
         <span>Unrolling the oceans…</span>
-        <span>Looking for Vatican City…</span>
+        <span>Looking for the next flag…</span>
       </div>
       <p id="loader-message" class="sr-only">Loading the world</p>
     </div>
@@ -127,8 +127,18 @@
     </main>
     <script>
       // Tiny and inline so the approved art paints before any app script or stylesheet.
+      // The pool follows the saved World view: the optional extras are off by default.
       (() => {
-        const CODES = 'al ad at by be ba bg hr cy cz dk ee fi fr de gr hu is ie it xk lv li lt lu mt md mc me nl mk no pl pt ro ru sm rs sk si es se ch ua gb va'.split(' ');
+        const EUROPE = 'al ad at by be ba bg hr cy cz dk ee fi fr de gr hu is ie it xk lv li lt lu mt md mc me nl mk no pl pt ro ru sm rs sk si es se ch ua gb va'.split(' ');
+        let extras = [];
+        try {
+          const fromLink = new URLSearchParams(location.search).get('extras');
+          const saved = localStorage.getItem('terrapin.extras');
+          extras = (fromLink !== null ? fromLink : saved || '').toLowerCase().split(',');
+        } catch {
+          extras = [];
+        }
+        const CODES = EUROPE.filter((c) => (c !== 'va' && c !== 'xk') || extras.includes(c));
         const code = CODES[Math.floor(Math.random() * CODES.length)];
         const globe = document.querySelector('.loader-globe');
         const globeImg = document.getElementById('loader-globe-img');

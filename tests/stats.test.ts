@@ -9,9 +9,11 @@ import {
   recordRunFinished,
   recordRunStarted,
   resetStats,
+  statsKey,
   timesFor,
   trendOf,
 } from '../src/game/stats';
+import { ALL_EXTRAS } from '../src/worldview';
 import type { StatsData } from '../src/game/stats';
 import { bestKey } from '../src/game/storage';
 
@@ -111,20 +113,48 @@ describe('recording runs', () => {
   });
 });
 
+describe('per-extras storage', () => {
+  it('keeps history and totals separate per set of extras, with the old key as all four', () => {
+    const store = fakeStore();
+    vi.stubGlobal('localStorage', store);
+    recordRunStarted(ALL_EXTRAS);
+    recordRunFinished('europe', 'easy', 61_000, 2, ALL_EXTRAS);
+    recordRunStarted([]);
+    recordRunFinished('europe', 'easy', 45_000, 1, []);
+
+    expect(loadStats(ALL_EXTRAS).started).toBe(1);
+    expect(loadStats(ALL_EXTRAS).runs).toEqual([{ ...run(61_000), misses: 2 }]);
+    expect(store.data.has(STATS_KEY)).toBe(true); // legacy key, all four extras
+
+    expect(loadStats([]).started).toBe(1);
+    expect(loadStats([]).runs).toEqual([{ ...run(45_000), misses: 1 }]);
+    expect(store.data.has(statsKey([]))).toBe(true);
+    expect(loadStats(['VA'])).toEqual(emptyStats());
+  });
+});
+
 describe('reset', () => {
-  it('clears history, totals and every stored best time', () => {
+  it('clears history, totals and every stored best time in every extras set', () => {
     const store = fakeStore({
       [STATS_KEY]: JSON.stringify({ v: 1, started: 4, finished: 3, misses: 2, runs: [run(10)] }),
+      [statsKey([])]: JSON.stringify({ v: 1, started: 1, finished: 1, misses: 0, runs: [run(9)] }),
+      [statsKey(['TW'])]: JSON.stringify({ v: 1, started: 1, finished: 1, misses: 0, runs: [run(8)] }),
       [bestKey('europe', 'easy')]: 'best',
       [bestKey('europe', 'hard')]: 'best',
       [bestKey('africa', 'medium')]: 'best',
+      [bestKey('europe', 'easy', [])]: 'best',
+      [bestKey('world', 'hard', ['VA', 'XK'])]: 'best',
     });
     vi.stubGlobal('localStorage', store);
     resetStats();
     expect(loadStats()).toEqual(emptyStats());
+    expect(loadStats([])).toEqual(emptyStats());
+    expect(loadStats(['TW'])).toEqual(emptyStats());
     expect(store.data.has(bestKey('europe', 'easy'))).toBe(false);
     expect(store.data.has(bestKey('europe', 'hard'))).toBe(false);
     expect(store.data.has(bestKey('africa', 'medium'))).toBe(false);
+    expect(store.data.has(bestKey('europe', 'easy', []))).toBe(false);
+    expect(store.data.has(bestKey('world', 'hard', ['VA', 'XK']))).toBe(false);
     expect(store.data.has(STATS_KEY)).toBe(false);
   });
 });

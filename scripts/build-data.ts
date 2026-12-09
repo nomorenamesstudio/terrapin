@@ -25,7 +25,7 @@ const FILES = [
   'ne_50m_admin_0_countries',
 ];
 
-// The 197 playable codes, exactly the World region list.
+// The full playable codes, exactly the World region list.
 const PLAYABLE = new Set(REGION_CODES.world);
 // The default file merges most of Western Sahara into Morocco and leaves only a shard
 // as EH; the _ukr variant carries the correct separate territory. It also carries
@@ -548,9 +548,64 @@ async function main(): Promise<void> {
     variants.push({ ...base, polygons });
   }
 
+  // With Vatican City switched off, Italy must keep the real Vatican hole while San
+  // Marino stays enlarged with its stale hole removed. Both holes are cut out of the
+  // same Italian polygon in Natural Earth.
+  const baseItaly = byCode('IT')!;
+  const baseVatican = byCode('VA')!;
+  const vaticanGeo = { type: 'MultiPolygon' as const, coordinates: baseVatican.polygons };
+  const otherEnlarged = variants.filter((c) => c.code !== 'IT' && c.code !== 'VA');
+  const italyKeepVatican: Country = {
+    ...baseItaly,
+    polygons: baseItaly.polygons.map((poly) => {
+      if (poly.length <= 1) return poly;
+      const kept = [poly[0]];
+      for (let h = 1; h < poly.length; h++) {
+        const ring = poly[h];
+        const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length;
+        const cy = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+        const vatican = geoContains(
+          vaticanGeo as Parameters<typeof geoContains>[0],
+          [cx, cy],
+        );
+        if (vatican) kept.push(ring);
+        else if (
+          !otherEnlarged.some((c) =>
+            geoContains({ type: 'MultiPolygon', coordinates: c.polygons }, [cx, cy]),
+          )
+        )
+          kept.push(ring);
+      }
+      return kept;
+    }),
+  };
+
+  // The default Natural Earth files put Crimea in Russia; the _ukr variant puts it in
+  // Ukraine. The Russia view uses this whole-country pair so fill, borders and the hit
+  // test all swap together, and the isthmus stays continuous inside each country.
+  const defaultUA = ten.find((f) => prop(f, 'ISO_A2_EH') === 'UA');
+  const defaultRU = ten.find((f) => prop(f, 'ISO_A2_EH') === 'RU');
+  if (!defaultUA || !defaultRU) throw new Error('no default Ukraine/Russia features');
+  const crimeaRussia: Country[] = [defaultUA, defaultRU].map((f) => {
+    const code = codeOf(f);
+    const polygons = polygonsOf(f);
+    if (polygons.length === 0) throw new Error(`no Crimea view geometry for ${code}`);
+    return {
+      code,
+      name: prop(f, 'NAME_LONG') || prop(f, 'NAME') || code,
+      playable: PLAYABLE.has(code),
+      polygons,
+    };
+  });
+
   for (const code of PLAYABLE) if (!seen.has(code)) throw new Error(`missing playable country ${code}`);
 
-  const world: WorldData = { countries, enlargedMicrostates: variants };
+  const world: WorldData = {
+    countries,
+    enlargedMicrostates: variants,
+    italyKeepVatican,
+    crimeaRussia,
+  };
   const json = JSON.stringify(world);
   await mkdir('public/data', { recursive: true });
   await writeFile('public/data/world.json', json);

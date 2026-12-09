@@ -27,19 +27,45 @@ describe('shuffle', () => {
 });
 
 describe('parseParams', () => {
-  it('reads seed, level and region', () => {
+  it('reads seed, level, region and validated extras', () => {
     expect(parseParams('?seed=abc&level=hard&region=africa')).toEqual({
       seed: 'abc',
       level: 'hard',
       region: 'africa',
+      extras: null,
     });
-    expect(parseParams('seed=x&level=medium')).toEqual({ seed: 'x', level: 'medium', region: null });
+    expect(parseParams('seed=x&level=medium')).toEqual({
+      seed: 'x',
+      level: 'medium',
+      region: null,
+      extras: null,
+    });
+    expect(parseParams('?extras=va,tw').extras).toEqual(['VA', 'TW']);
+    expect(parseParams('?extras=').extras).toEqual([]);
+    expect(parseParams('?extras=<img%20src=x>,ps').extras).toEqual(['PS']);
+    // Crimea is a saved setting, never a share-link parameter.
+    expect(parseParams('?crimea=russia')).toEqual({
+      seed: null,
+      level: 'easy',
+      region: null,
+      extras: null,
+    });
   });
 
   it('falls back to no seed and easy on bad or missing level params', () => {
-    expect(parseParams('')).toEqual({ seed: null, level: 'easy', region: null });
-    expect(parseParams('?level=bogus&seed=')).toEqual({ seed: null, level: 'easy', region: null });
-    expect(parseParams('?level=normal')).toEqual({ seed: null, level: 'easy', region: null }); // renamed to medium
+    expect(parseParams('')).toEqual({ seed: null, level: 'easy', region: null, extras: null });
+    expect(parseParams('?level=bogus&seed=')).toEqual({
+      seed: null,
+      level: 'easy',
+      region: null,
+      extras: null,
+    });
+    expect(parseParams('?level=normal')).toEqual({
+      seed: null,
+      level: 'easy',
+      region: null,
+      extras: null,
+    }); // renamed to medium
   });
 
   it('falls back to Europe on an unknown region, and leaves it absent otherwise', () => {

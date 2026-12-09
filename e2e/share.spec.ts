@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { countryAt, regionWorld } from '../src/data/hitTest';
 import { shuffle } from '../src/game/rng';
 import { formatTime } from '../src/game/run';
-import { REGION_CODES, REGION_SET } from '../src/regions';
+import { DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
 import type { LonLat, WorldData } from '../src/types';
 
 const SEED = 'e2e-share';
@@ -15,8 +15,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
-const easy = regionWorld(world, REGION_SET.europe, true);
-const order = shuffle([...REGION_CODES.europe].sort(), SEED);
+const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
+const easy = regionWorld(world, new Set(EUROPE), true);
+const order = shuffle([...EUROPE].sort(), SEED);
 const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
 
 const interiorCache = new Map<string, { lon: number; lat: number }>();
@@ -59,7 +60,7 @@ async function commitOne(page: Page, code: string): Promise<void> {
   await page.keyboard.press('Space');
 }
 
-/** One ocean miss (so the replay carries a +2 s penalty), then all 46 flags. */
+/** One ocean miss (so the replay carries a +2 s penalty), then all default Europe flags. */
 async function fullRun(page: Page): Promise<{ totalMs: number; seed: string }> {
   await page.goto(`/?seed=${SEED}&level=easy`);
   await page.getByRole('button', { name: 'Start' }).click();
@@ -74,7 +75,7 @@ async function fullRun(page: Page): Promise<{ totalMs: number; seed: string }> {
   return { totalMs: state.finishedMs, seed: state.seed };
 }
 
-test('Watch replay plays the run back in real time and ends with all 46 planted at the same time', async ({
+test('Watch replay plays the run back in real time and ends with all flags planted at the same time', async ({
   page,
 }) => {
   test.setTimeout(300_000); // a full run plus a real-time playback of it
@@ -99,8 +100,8 @@ test('Watch replay plays the run back in real time and ends with all 46 planted 
   await expect(page.locator('#end-screen')).toBeVisible({ timeout: 90_000 });
   expect(await page.evaluate(() => window.__terrapin.state().playing)).toBe(false);
   await expect(page.locator('#end-screen')).toContainText(endTime);
-  await expect(page.locator('#pins .pin')).toHaveCount(46);
-  expect(await page.evaluate(() => window.__terrapin.state().index)).toBe(46);
+  await expect(page.locator('#pins .pin')).toHaveCount(order.length);
+  expect(await page.evaluate(() => window.__terrapin.state().index)).toBe(order.length);
 });
 
 test('Stop returns to the end screen with the finished globe; Play again leaves nothing running', async ({
@@ -116,7 +117,7 @@ test('Stop returns to the end screen with the finished globe; Play again leaves 
 
   await expect(page.locator('#end-screen')).toBeVisible();
   await expect(page.locator('#end-screen')).toContainText(endTime);
-  await expect(page.locator('#pins .pin')).toHaveCount(46);
+  await expect(page.locator('#pins .pin')).toHaveCount(order.length);
   expect(await page.evaluate(() => window.__terrapin.state().playing)).toBe(false);
 
   await page.getByRole('button', { name: 'Play again' }).click();
@@ -180,6 +181,7 @@ test('Share hands the image and link to navigator.share; a cancelled sheet is no
   expect(shared[0].text).toContain(`seed=${seed}`);
   expect(shared[0].text).toContain('level=easy');
   expect(shared[0].text).toContain('region=europe');
+  expect(shared[0].text).toContain('extras=');
   expect(downloads).toBe(0);
 });
 
@@ -208,6 +210,7 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   expect(shared).toContain(`seed=${seed}`);
   expect(shared).toContain('level=easy');
   expect(shared).toContain('region=europe');
+  expect(shared).toContain('extras=');
 
   // the shared link opens the same seed, level and first flag
   await page.goto(shared);

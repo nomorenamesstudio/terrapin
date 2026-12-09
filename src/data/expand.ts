@@ -8,8 +8,7 @@ const FRAME_MS = 8;
 const yieldNow = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 export async function expandWorld(compact: CompactWorld): Promise<WorldData> {
-  const countries: Country[] = [];
-  const enlargedMicrostates: Country[] = [];
+  const all: Country[] = [];
   let sliceStart = performance.now();
   const maybeYield = async (): Promise<void> => {
     if (performance.now() - sliceStart < FRAME_MS) return;
@@ -42,8 +41,15 @@ export async function expandWorld(compact: CompactWorld): Promise<WorldData> {
       polygons,
     };
     setCountryMeta(country, { bbox: meta.bbox, area: meta.area });
-    (r < compact.baseCount ? countries : enlargedMicrostates).push(country);
+    all.push(country);
     await maybeYield();
   }
-  return { countries, enlargedMicrostates };
+  const variantEnd = compact.baseCount + compact.variantCount;
+  return {
+    countries: all.slice(0, compact.baseCount),
+    enlargedMicrostates: all.slice(compact.baseCount, variantEnd),
+    italyKeepVatican:
+      compact.italyKeepVatican === null ? undefined : all[compact.italyKeepVatican],
+    crimeaRussia: compact.crimeaRussia.map((index) => all[index]),
+  };
 }

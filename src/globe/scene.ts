@@ -14,8 +14,15 @@ import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
 import { applyPlayable } from './prepare';
-import type { BorderData, LandSetData, MeshData, PlayRange, PreparedGeometry } from './prepare';
+import type {
+  BorderData,
+  CountryGroup,
+  MeshData,
+  PlayRange,
+  PreparedGeometry,
+} from './prepare';
 import type { Country, LonLat, View, WorldData } from '../types';
+import type { CrimeaChoice } from '../worldview';
 import type { GlobeStyle, ResolvedTheme } from '../settings';
 
 const DARK_SKY = '#02040a';
@@ -45,10 +52,7 @@ const GLOW = '235,215,160';
 // hair above their hosts so they sit on top without z-fighting; at the zoom levels
 // they matter, the parallax is sub-pixel.
 const FILL_LIFT = 1.00008;
-const BORDER_LIFT = 1.00012;
-const MICRO_LIFT = 1.0002;
 const MICRO_FILL_LIFT = 1.00025;
-const MICRO_BORDER_LIFT = 1.0003;
 
 export function createGlobe(
   canvas: HTMLCanvasElement,
@@ -60,6 +64,7 @@ export function createGlobe(
   setBordersVisible(b: boolean): void;
   setMicrostatesEnlarged(b: boolean): void;
   setPlayable(codes: ReadonlySet<string>): void;
+  setCrimea(choice: CrimeaChoice): void;
   setStartView(v: View): void;
   setTheme(theme: ResolvedTheme): void;
   setGlobeStyle(style: GlobeStyle): void;
@@ -220,10 +225,11 @@ export function createGlobe(
   const lowOcean = new THREE.Mesh(new THREE.IcosahedronGeometry(0.999, 7), lowOceanMaterial);
   scene.add(atlasOcean, lowOcean);
 
-  // One merged land mesh (and one merged microstate mesh) per shape set: the whole
-  // world draws in one call. Borders are fat lines: one merged geometry per zoom band
-  // for far views, and detailed sets split into 10 degree cells so the frustum culls
-  // the far side and off-screen coasts. The variant set replaces the base by visibility.
+  // The shared land mesh holds every country whose shape never changes. The small
+  // states, Italy, Ukraine and Russia are separate groups so their shapes can switch
+  // without rebuilding the world. Borders are fat lines: one merged geometry per zoom
+  // band for far views, and detailed sets split into 10 degree cells so the frustum
+  // culls the far side and off-screen coasts.
   type BorderObjects = {
     bands: LineSegments2[];
     detail: LineSegments2[] | null; // built on first close zoom, not during load
@@ -231,13 +237,10 @@ export function createGlobe(
     lift: number;
     renderOrder: number;
   };
-  type LandSet = {
-    land: THREE.Mesh;
-    micro: THREE.Mesh;
-    landRanges: PlayRange[];
-    microRanges: PlayRange[];
+  type GroupObjects = {
+    mesh: THREE.Mesh;
+    ranges: PlayRange[];
     borders: BorderObjects;
-    microBorders: BorderObjects;
   };
   const fatLine = (segments: Float32Array, lift: number, renderOrder: number): LineSegments2 => {
     const line = new LineSegments2(
@@ -268,62 +271,79 @@ export function createGlobe(
     lift,
     renderOrder,
   });
-  const buildSet = (set: LandSetData): LandSet => {
-    const land = meshFrom(set.land, atlasLandMaterial);
-    const landMicro = meshFrom(set.micro, atlasLandMaterial);
-    landMicro.scale.setScalar(MICRO_LIFT);
-    scene.add(land, landMicro);
+  const groupObjects = (group: CountryGroup, renderOrder: number): GroupObjects => {
+    const mesh = meshFrom(group.mesh, atlasLandMaterial);
+    scene.add(mesh);
     return {
-      land,
-      micro: landMicro,
-      landRanges: set.landRanges,
-      microRanges: set.microRanges,
-      borders: borderObjects(set.borders, BORDER_LIFT, 3),
-      microBorders: borderObjects(set.microBorders, MICRO_BORDER_LIFT, 4),
+      mesh,
+      ranges: group.ranges,
+      // The microstate lift is baked into the vertices, so every group uses the same
+      // line scale and one draw call each.
+      borders: borderObjects(group.borders, 1, renderOrder),
     };
   };
-  const baseSet = buildSet(prepared.base);
+  const mainGroup = groupObjects(prepared.land, 3);
+  const microBase = groupObjects(prepared.micro.base, 4);
+  const microEnlarged = groupObjects(prepared.micro.enlarged, 4);
+  const microWithoutVa = groupObjects(prepared.micro.withoutVa, 4);
+  const ukraine = groupObjects(prepared.crimea.ukraine, 3);
+  const russia = groupObjects(prepared.crimea.russia, 3);
+  const allGroups = [
+    mainGroup,
+    microBase,
+    microEnlarged,
+    microWithoutVa,
+    ukraine,
+    russia,
+  ];
   const variantByCode = new Map(data.enlargedMicrostates.map((c) => [c.code, c]));
-  // The variant set: identical world except the countries listed in
-  // enlargedMicrostates (the measured small states, plus Italy's holes removed).
-  const variantSet = prepared.variant ? buildSet(prepared.variant) : null;
-  // The variant land set: same countries except the small states (enlarged) and
-  // Italy (holes removed). Everything else shares geometry with the base set, but
-  // merging only needs the differing countries drawn from the same data.
+  const baseByCode = new Map(data.countries.map((c) => [c.code, c]));
+  const crimeaByCode = new Map((data.crimeaRussia ?? []).map((c) => [c.code, c]));
   let microstatesEnlarged = false;
+  let vatican = true;
+  let crimea: CrimeaChoice = 'ukraine';
 
   const fills = new Map<string, THREE.Mesh>();
   const activeCountry = (code: string): Country | undefined => {
-    if (!microstatesEnlarged) return data.countries.find((c) => c.code === code);
-    return variantByCode.get(code) ?? data.countries.find((c) => c.code === code);
+    const base = baseByCode.get(code);
+    if ((code === 'UA' || code === 'RU') && crimea === 'russia')
+      return crimeaByCode.get(code) ?? base;
+    if (!microstatesEnlarged) return base;
+    if (code === 'IT')
+      return vatican
+        ? (variantByCode.get('IT') ?? base)
+        : (data.italyKeepVatican ?? variantByCode.get('IT') ?? base);
+    if (code === 'VA') return vatican ? (variantByCode.get('VA') ?? base) : base;
+    return variantByCode.get(code) ?? base;
   };
 
   const ensureDetail = (group: BorderObjects): LineSegments2[] =>
     (group.detail ??= group.segments.map((segments) =>
       fatLine(segments, group.lift, group.renderOrder),
     ));
-  const objectsOf = (set: LandSet): THREE.Object3D[] => [
-    set.land,
-    set.micro,
-    ...set.borders.bands,
-    ...(set.borders.detail ?? []),
-    ...set.microBorders.bands,
-    ...(set.microBorders.detail ?? []),
-  ];
   const bandFor = (zoom: number): number => BORDER_BANDS.findIndex((b) => zoom >= b.minZoom);
   let bordersVisible = true;
   let borderBand = bandFor(START_VIEW.zoom);
   const applyVisibility = (): void => {
-    const active = variantSet && microstatesEnlarged ? variantSet : baseSet;
-    const inactive = variantSet && microstatesEnlarged ? baseSet : variantSet;
-    if (inactive) for (const obj of objectsOf(inactive)) obj.visible = false;
-    active.land.visible = true;
-    active.micro.visible = true;
+    const active = new Set<GroupObjects>([
+      mainGroup,
+      crimea === 'russia' ? russia : ukraine,
+      microstatesEnlarged
+        ? vatican
+          ? microEnlarged
+          : microWithoutVa
+        : microBase,
+    ]);
     const showDetail = bordersVisible && borderBand === -1;
-    for (const group of [active.borders, active.microBorders]) {
-      group.bands.forEach((line, i) => (line.visible = bordersVisible && i === borderBand));
-      if (showDetail) for (const line of ensureDetail(group)) line.visible = true;
-      else if (group.detail) for (const line of group.detail) line.visible = false;
+    for (const group of allGroups) {
+      const on = active.has(group);
+      group.mesh.visible = on;
+      group.borders.bands.forEach((line, i) => {
+        line.visible = on && bordersVisible && i === borderBand;
+      });
+      if (showDetail && on) for (const line of ensureDetail(group.borders)) line.visible = true;
+      else if (group.borders.detail)
+        for (const line of group.borders.detail) line.visible = false;
     }
     dirty = true;
   };
@@ -342,11 +362,7 @@ export function createGlobe(
   // Shapes, borders, fills and hit testing are shared by every style.
   const applyAppearance = (): void => {
     const low = globeStyle === 'lowpoly';
-    for (const set of [baseSet, variantSet]) {
-      if (!set) continue;
-      for (const mesh of [set.land, set.micro])
-        mesh.material = low ? lowLandMaterial : atlasLandMaterial;
-    }
+    for (const group of allGroups) group.mesh.material = low ? lowLandMaterial : atlasLandMaterial;
     atlasOcean.visible = !low;
     lowOcean.visible = low;
     const bright = theme === 'light' ? 1.12 : 1;
@@ -384,22 +400,22 @@ export function createGlobe(
     },
     setMicrostatesEnlarged(b: boolean): void {
       microstatesEnlarged = b;
-      for (const mesh of fills.values()) mesh.visible = false; // fills belong to one set
+      for (const mesh of fills.values()) mesh.visible = false; // fills belong to one shape set
       applySet();
     },
     setPlayable(codes: ReadonlySet<string>): void {
-      for (const set of [baseSet, variantSet]) {
-        if (!set) continue;
-        for (const [mesh, ranges] of [
-          [set.land, set.landRanges],
-          [set.micro, set.microRanges],
-        ] as [THREE.Mesh, PlayRange[]][]) {
-          const attr = mesh.geometry.getAttribute('play') as THREE.BufferAttribute;
-          applyPlayable(attr.array as Float32Array, ranges, codes);
-          attr.needsUpdate = true;
-        }
+      vatican = codes.has('VA');
+      for (const group of allGroups) {
+        const attr = group.mesh.geometry.getAttribute('play') as THREE.BufferAttribute;
+        applyPlayable(attr.array as Float32Array, group.ranges, codes);
+        attr.needsUpdate = true;
       }
-      dirty = true;
+      applyVisibility(); // Vatican on/off also changes which Italy and VA shapes are shown
+    },
+    setCrimea(choice: CrimeaChoice): void {
+      crimea = choice;
+      for (const mesh of fills.values()) mesh.visible = false; // fills belong to one shape set
+      applyVisibility();
     },
     setStartView(v: View): void {
       startView = { ...v };
@@ -569,7 +585,7 @@ function mergedMesh(countries: Country[], texture: THREE.Texture): THREE.Mesh {
   return new THREE.Mesh(geometry, landMaterial(texture));
 }
 
-// The painted terrain, desaturated to a flat grey for land outside the playable 46.
+// The painted terrain, desaturated to a flat grey for land outside the active playable list.
 // Grey keeps the terrain's luminance, so relief shading still reads, but hue is gone.
 function landMaterial(texture: THREE.Texture): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map: texture });

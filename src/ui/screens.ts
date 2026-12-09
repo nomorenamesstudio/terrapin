@@ -1,7 +1,7 @@
 // Start and end screens, per the approved Mix mockup: cream Fraunces type on the
 // globe veil, yellow primary pills and cream-outlined secondary ones.
 import { formatTime, splitFlagCount } from '../game/run';
-import { REGION_CODES, REGION_LABEL, REGION_ORDER } from '../regions';
+import { REGION_LABEL, REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
 import { icon } from './icons';
@@ -20,6 +20,7 @@ export function createStartScreen(opts: {
   level: Level;
   region: Region;
   bestText(region: Region, level: Level): string | null;
+  countFor(region: Region): number;
   onChooseLevel(level: Level): void;
   onChooseRegion(region: Region): void;
   onStart(): void;
@@ -65,7 +66,7 @@ export function createStartScreen(opts: {
   const paint = (): void => {
     hint.textContent = HINT[currentLevel];
     const bestText = opts.bestText(currentRegion, currentLevel);
-    const count = REGION_CODES[currentRegion].length;
+    const count = opts.countFor(currentRegion);
     foot.textContent = bestText
       ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
       : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`;

@@ -4,14 +4,12 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { geoArea, geoContains } from 'd3-geo';
 import sharp from 'sharp';
+import { REGION_CODES } from '../src/regions.ts';
 import type { WorldData } from '../src/types';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = `${ROOT}public/loader`;
-const PLAYABLE =
-  'AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA'.split(
-    ' ',
-  );
+const PLAYABLE = REGION_CODES.europe;
 
 // ---- globe: the low-poly path from the owner's reference, tilted like the axis ----
 const world: WorldData = JSON.parse(

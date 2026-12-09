@@ -1,6 +1,7 @@
 import type { Level } from '../types';
 import type { Region } from '../regions';
 import { isRegion } from '../regions';
+import { ALL_EXTRAS, extrasKey, isAllExtras, type ExtraCode } from '../worldview';
 import type { Replay } from './replay';
 
 // Personal bests in localStorage. Every failure mode (no storage, blocked storage,
@@ -8,9 +9,19 @@ import type { Replay } from './replay';
 const KEY = 'terrapin.best.';
 const REGION_KEY = 'terrapin.region';
 
-/** Europe keeps the v1 key, so existing bests carry over untouched. */
-export function bestKey(region: Region, level: Level): string {
-  return region === 'europe' ? `${KEY}${level}` : `${KEY}${region}.${level}`;
+/**
+ * Bests are per region, level and set of extras. The all-four set keeps the old keys,
+ * because every best stored before the world view options existed was set with all
+ * four extras on; the default (none) and every other set get a suffix.
+ */
+export function bestKey(
+  region: Region,
+  level: Level,
+  extras: readonly ExtraCode[] = ALL_EXTRAS,
+): string {
+  if (isAllExtras(extras))
+    return region === 'europe' ? `${KEY}${level}` : `${KEY}${region}.${level}`;
+  return `${KEY}${region}.${level}.${extrasKey(extras)}`;
 }
 
 const isReplay = (v: unknown): v is Replay => {
@@ -28,10 +39,14 @@ const isReplay = (v: unknown): v is Replay => {
   );
 };
 
-export function loadBest(region: Region, level: Level): Replay | null {
+export function loadBest(
+  region: Region,
+  level: Level,
+  extras: readonly ExtraCode[] = ALL_EXTRAS,
+): Replay | null {
   try {
     const store = typeof localStorage === 'undefined' ? null : localStorage;
-    const raw = store?.getItem(bestKey(region, level));
+    const raw = store?.getItem(bestKey(region, level, extras));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isReplay(parsed)) return null;
@@ -42,14 +57,17 @@ export function loadBest(region: Region, level: Level): Replay | null {
   }
 }
 
-/** Saves only when this replay is strictly faster than the stored best for its region. */
-export function saveBest(replay: Replay): boolean {
+/** Saves only when this replay is strictly faster than the stored best for its set. */
+export function saveBest(
+  replay: Replay,
+  extras: readonly ExtraCode[] = ALL_EXTRAS,
+): boolean {
   try {
     const store = typeof localStorage === 'undefined' ? null : localStorage;
     if (!store) return false;
-    const current = loadBest(replay.region, replay.level);
+    const current = loadBest(replay.region, replay.level, extras);
     if (current && current.totalMs <= replay.totalMs) return false;
-    store.setItem(bestKey(replay.region, replay.level), JSON.stringify(replay));
+    store.setItem(bestKey(replay.region, replay.level, extras), JSON.stringify(replay));
     return true;
   } catch {
     return false;

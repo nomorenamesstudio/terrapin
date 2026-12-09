@@ -13,6 +13,7 @@ import { formatTime } from '../game/run';
 import { REGION_LABEL, REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
+import type { ExtraCode } from '../worldview';
 import { createCredit } from './credit';
 import { icon } from './icons';
 
@@ -24,6 +25,7 @@ const svg = (tag: string): SVGElement => document.createElementNS(SVG_NS, tag);
 
 export function createStatsScreen(opts: {
   best(region: Region, level: Level): number | null;
+  extras(): readonly ExtraCode[];
   onReset(): void;
 }): { open(region: Region, level: Level): void; close(): void } {
   const el = document.createElement('div');
@@ -48,7 +50,7 @@ export function createStatsScreen(opts: {
       </section>
       <section class="settings-group" aria-labelledby="stats-best-title">
         <h2 id="stats-best-title">Best times</h2>
-        <p class="settings-hint">Per region and level. A dash means no finish yet.</p>
+        <p class="settings-hint">Per region, level and World view. A dash means no finish yet.</p>
         <table id="stats-best" class="best-table">
           <caption class="sr-only">Best time per region and level</caption>
           <thead><tr><th scope="col">Region</th><th scope="col">Easy</th><th scope="col">Medium</th><th scope="col">Hard</th></tr></thead>
@@ -97,7 +99,7 @@ export function createStatsScreen(opts: {
   const back = el.querySelector<HTMLButtonElement>('#btn-stats-back')!;
   const startScreen = document.querySelector<HTMLElement>('#start-screen');
 
-  let data: StatsData = loadStats();
+  let data: StatsData = loadStats(opts.extras());
   let selectedRegion: Region = 'europe';
   let selectedLevel: Level = 'easy';
 
@@ -314,7 +316,7 @@ export function createStatsScreen(opts: {
   cancelReset.addEventListener('click', () => cancelConfirmation());
   confirmReset.addEventListener('click', () => {
     opts.onReset();
-    data = loadStats();
+    data = loadStats(opts.extras());
     cancelConfirmation(false);
     render();
     resetStatus.textContent = 'Statistics reset.';
@@ -352,7 +354,7 @@ export function createStatsScreen(opts: {
       if (!el.hidden) return;
       selectedRegion = region;
       selectedLevel = level;
-      data = loadStats();
+      data = loadStats(opts.extras());
       cancelConfirmation(false);
       render();
       el.hidden = false;

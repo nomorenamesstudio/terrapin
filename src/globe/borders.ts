@@ -26,16 +26,25 @@ export function detailedBorders(countries: Country[]): Float32Array {
   return merged;
 }
 
-export function overviewBorders(countries: Country[], toleranceDeg: number): Float32Array {
+export function overviewBorders(
+  countries: Country[],
+  toleranceDeg: number,
+  liftAt: (code: string) => number = () => 1,
+): Float32Array {
   const out: number[] = [];
-  for (const country of countries)
+  for (const country of countries) {
+    const lift = liftAt(country.code);
     for (const poly of country.polygons)
       for (const ring of poly) {
         const simple = simplifyRing(ring, toleranceDeg);
         for (let n = 0; n < simple.length - 1; n++) {
-          out.push(...lonLatToVec(simple[n]), ...lonLatToVec(simple[n + 1]));
+          out.push(
+            ...lonLatToVec(simple[n]).map((v) => v * lift),
+            ...lonLatToVec(simple[n + 1]).map((v) => v * lift),
+          );
         }
       }
+  }
   return new Float32Array(out);
 }
 

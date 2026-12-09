@@ -10,16 +10,21 @@ import type { Replay } from './game/replay';
 import { loadBest, loadRegion, saveBest, saveRegion } from './game/storage';
 import { recordRunFinished, recordRunStarted, resetStats } from './game/stats';
 import {
+  loadCrimeaChoice,
+  loadExtras,
   loadGlobeStyle,
   loadThemeChoice,
   resolveTheme,
+  saveCrimeaChoice,
+  saveExtras,
   saveGlobeStyle,
   saveThemeChoice,
 } from './settings';
 import type { GlobeStyle, ThemeChoice } from './settings';
 import type { Country, Level, View } from './types';
-import { REGION_CODES, REGION_LABEL, REGION_SET, REGION_START } from './regions';
+import { REGION_LABEL, REGION_START } from './regions';
 import type { Region } from './regions';
+import { activeCodes, extrasParam, type CrimeaChoice, type ExtraCode } from './worldview';
 import { createHud } from './ui/hud';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createSettingsScreen } from './ui/settings';
@@ -45,6 +50,8 @@ async function main(): Promise<void> {
   const params = parseParams(location.search);
   let level = params.level;
   let region: Region = params.region ?? loadRegion() ?? 'europe';
+  let extras: ExtraCode[] = params.extras ?? loadExtras();
+  let crimea: CrimeaChoice = loadCrimeaChoice();
   let rules = RULES[level];
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
@@ -64,18 +71,24 @@ async function main(): Promise<void> {
   applyTheme();
   globe.setGlobeStyle(globeStyle);
   // One source of truth for shapes: the same region set feeds drawing and judging.
-  let codes = [...REGION_CODES[region]];
+  let codes = activeCodes(region, extras);
   let TOTAL = codes.length;
-  let active: { countries: Country[] } = regionWorld(data, REGION_SET[region], rules.enlargeMicrostates);
+  let active: { countries: Country[] } = regionWorld(
+    data,
+    new Set(codes),
+    rules.enlargeMicrostates,
+    crimea,
+  );
   const applyPlay = (): void => {
-    active = regionWorld(data, REGION_SET[region], rules.enlargeMicrostates);
-    globe.setPlayable(REGION_SET[region]);
+    active = regionWorld(data, new Set(codes), rules.enlargeMicrostates, crimea);
+    globe.setPlayable(new Set(codes));
   };
   const applyLevel = (): void => {
     globe.setMicrostatesEnlarged(rules.enlargeMicrostates);
     globe.setBordersVisible(rules.showBorders);
     applyPlay();
   };
+  globe.setCrimea(crimea);
   applyLevel();
   globe.setStartView(REGION_START[region]);
 
@@ -95,9 +108,10 @@ async function main(): Promise<void> {
     level,
     region,
     bestText: (r, l) => {
-      const best = loadBest(r, l);
+      const best = loadBest(r, l, extras);
       return best ? formatTime(best.totalMs) : null;
     },
+    countFor: (r) => activeCodes(r, extras).length,
     onChooseLevel: chooseLevel,
     onChooseRegion: chooseRegion,
     onStart: start,
@@ -116,6 +130,8 @@ async function main(): Promise<void> {
   const settings = createSettingsScreen({
     theme: themeChoice,
     style: globeStyle,
+    extras,
+    crimea,
     onTheme: (choice: ThemeChoice) => {
       themeChoice = choice;
       saveThemeChoice(choice);
@@ -128,13 +144,26 @@ async function main(): Promise<void> {
       globe.setGlobeStyle(style);
       requestRender();
     },
+    onExtras: (next: ExtraCode[]) => {
+      extras = next;
+      saveExtras(next);
+      refreshWorldView();
+    },
+    onCrimea: (choice: CrimeaChoice) => {
+      crimea = choice;
+      saveCrimeaChoice(choice);
+      globe.setCrimea(choice);
+      applyLevel();
+      requestRender();
+    },
   });
 
   const stats = createStatsScreen({
     best: (r, l) => {
-      const best = loadBest(r, l);
+      const best = loadBest(r, l, extras);
       return best ? best.totalMs : null;
     },
+    extras: () => extras,
     onReset: () => {
       resetStats();
       startScreen.refresh(); // the start footer's best time is cleared too
@@ -166,6 +195,7 @@ async function main(): Promise<void> {
       url.searchParams.set('seed', seed);
       url.searchParams.set('level', level);
       url.searchParams.set('region', region);
+      url.searchParams.set('extras', extrasParam(extras));
       return url.toString();
     },
     shareFile: () => shareFile,
@@ -264,7 +294,7 @@ async function main(): Promise<void> {
 
   function go(): void {
     run = startRun(codes, seed, performance.now());
-    recordRunStarted();
+    recordRunStarted(extras);
     recorder = createRecorder();
     recorder.view(0, globe.getView()); // playback starts exactly where the run did
     showFlag(run.order[run.index]);
@@ -324,6 +354,16 @@ async function main(): Promise<void> {
     writeUrl();
   }
 
+  // The extras set changes playable land, counts, bests and stats without a reload.
+  function refreshWorldView(): void {
+    codes = activeCodes(region, extras);
+    TOTAL = codes.length;
+    applyLevel();
+    startScreen.refresh();
+    writeUrl();
+    requestRender();
+  }
+
   function chooseRegion(next: Region): void {
     saveRegion(next); // the menu choice is remembered even when it is already selected
     if (next === region) {
@@ -331,7 +371,7 @@ async function main(): Promise<void> {
       return;
     }
     region = next;
-    codes = [...REGION_CODES[region]];
+    codes = activeCodes(region, extras);
     TOTAL = codes.length;
     applyLevel();
     globe.setStartView(REGION_START[region]);
@@ -342,7 +382,11 @@ async function main(): Promise<void> {
   // A shared link's seed stays in the address bar only until its run starts; after that
   // a reload must shuffle anew. Seeds otherwise appear only in share links.
   function writeUrl(): void {
-    const query = new URLSearchParams({ level, region });
+    const query = new URLSearchParams({
+      level,
+      region,
+      extras: extrasParam(extras),
+    });
     if (started === 0 && params.seed !== null) query.set('seed', params.seed);
     history.replaceState(null, '', `?${query}`);
   }
@@ -362,8 +406,8 @@ async function main(): Promise<void> {
       splits: run!.splits,
       newBest: false,
     };
-    lastStats.newBest = saveBest(replay);
-    recordRunFinished(region, level, lastStats.totalMs, lastStats.misses);
+    lastStats.newBest = saveBest(replay, extras);
+    recordRunFinished(region, level, lastStats.totalMs, lastStats.misses, extras);
     showFlag(null);
     hud.hide();
     endScreen.show(lastStats);
@@ -387,6 +431,7 @@ async function main(): Promise<void> {
       totalMs: stats.totalMs,
       level: stats.level,
       region,
+      total: stats.total,
       misses: stats.misses,
       seed: replay.seed,
     })
@@ -562,6 +607,8 @@ async function main(): Promise<void> {
         seed,
         level,
         region,
+        extras: [...extras],
+        crimea,
         style: globeStyle,
         theme: document.documentElement.dataset.theme,
         total: TOTAL,
