@@ -49,7 +49,13 @@
       #loader { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 14px; background: var(--loader-bg);
         color: var(--loader-fg); font: 600 16px system-ui, sans-serif; text-align: center; padding: 24px; }
-      .loader-globe { position: relative; width: 150px; height: 150px; margin-top: 34px; }
+      .loader-globe { position: relative; width: 150px; height: 150px; margin-top: 34px;
+        /* North pole of the 23.4deg bake, in this 150px frame. The 160px sprite draws
+           r=75, so shown r = 150*75/160 = 70.3125. The bake leans the axis toward the
+           viewer and rolls it 23.4deg:
+           x = 75 - 70.3125*cos(23.4deg)*sin(23.4deg) = 49.372,
+           y = 75 - 70.3125*cos(23.4deg)^2 = 15.778. */
+        --pole-x: 49.372px; --pole-y: 15.778px; }
       .globe-fallback { position: absolute; inset: 0; border-radius: 50%;
         border: 2px solid var(--loader-fg);
         background: radial-gradient(circle at 38% 32%, var(--loader-globe-1), var(--loader-globe-2));
@@ -62,11 +68,11 @@
         animation: loader-globe-y 4.8s steps(4) infinite; }
       .loader-globe.ready .globe-fallback { opacity: 0; }
       .loader-globe.ready .globe-spin { opacity: 1; }
-      /* Tilted globe; the toothpick and its flag stand still at the North Pole. */
-      .pick { position: absolute; left: calc(50% - 2px); top: -40px; width: 4px; height: 50px;
+      /* Tilted globe; the toothpick and its flag stand still on the tilted North Pole. */
+      .pick { position: absolute; left: calc(var(--pole-x) - 2px); top: calc(var(--pole-y) - 50px); width: 4px; height: 50px;
         background: linear-gradient(90deg, #f0d29b 50%, #a2763f 50%);
         clip-path: polygon(0 0, 100% 0, 100% 85%, 50% 100%, 0 85%); z-index: 2; }
-      .cloth { position: absolute; left: calc(50% + 2px); top: -46px; width: 44px; height: 38px;
+      .cloth { position: absolute; left: calc(var(--pole-x) + 2px); top: calc(var(--pole-y) - 56px); width: 44px; height: 38px;
         overflow: hidden; z-index: 3; }
       .cloth.square { width: 38px; }
       .cloth img { display: block; height: 100%; width: auto; opacity: 0;

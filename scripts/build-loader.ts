@@ -2,6 +2,7 @@
 // playable country. The loader only ever fetches the globe and ONE random flag, so a
 // visit stays tiny; every flag is committed so the choice needs no runtime build.
 import { mkdir, readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { geoArea, geoContains } from 'd3-geo';
 import sharp from 'sharp';
 import { REGION_CODES } from '../src/regions.ts';
@@ -90,9 +91,21 @@ const COLOR: Record<string, [number, number, number]> = {
 const SIZE = 160;
 const R = 75;
 const C = SIZE / 2;
-const TILT = 23.4;
+export const TILT = 23.4;
 const FRAMES = 32;
 const COLS = 8;
+
+// Screen offset of the tilted north pole from the globe's centre, for a globe shown
+// at `shown` px (the 160px sprite frame holds a 150px globe). The bake leans the
+// axis toward the viewer (pitch) and then rolls it by the same angle: the pole is
+// R*ct*st left of centre and R*ct^2 above it.
+export const poleOffset = (shown: number): { x: number; y: number } => {
+  const r = (R / SIZE) * shown;
+  const t = (TILT * Math.PI) / 180;
+  const ct = Math.cos(t);
+  const st = Math.sin(t);
+  return { x: -r * ct * st, y: -r * ct * ct };
+};
 
 function lowpoly(turn: number): string {
   const rad = Math.PI / 180;
@@ -106,7 +119,12 @@ function lowpoly(turn: number): string {
       const x = Math.cos(q) * Math.sin(l);
       const y = Math.sin(q);
       const z = Math.cos(q) * Math.cos(l);
-      return [x, y * ct - z * st, y * st + z * ct];
+      // Keep the existing lean toward the viewer, then roll the spinning globe about
+      // the view axis so the North Pole sits left of top-centre and the spin runs
+      // around that tilted axis.
+      const y1 = y * ct - z * st;
+      const z1 = y * st + z * ct;
+      return [x * ct - y1 * st, x * st + y1 * ct, z1];
     };
     const n = view(f.p);
     if (n[2] < -0.02) continue;
@@ -211,20 +229,26 @@ async function flagSheet(code: string): Promise<number> {
   return info.size;
 }
 
-await mkdir(`${OUT}/flags`, { recursive: true });
-const globeSize = await globeSheet();
-let total = globeSize;
-let biggest = { code: '', size: 0 };
-const sizes: number[] = [];
-for (const code of PLAYABLE) {
-  const size = await flagSheet(code.toLowerCase());
-  sizes.push(size);
-  total += size;
-  if (size > biggest.size) biggest = { code, size };
+async function main(): Promise<void> {
+  await mkdir(`${OUT}/flags`, { recursive: true });
+  const globeSize = await globeSheet();
+  let total = globeSize;
+  let biggest = { code: '', size: 0 };
+  const sizes: number[] = [];
+  for (const code of PLAYABLE) {
+    const size = await flagSheet(code.toLowerCase());
+    sizes.push(size);
+    total += size;
+    if (size > biggest.size) biggest = { code, size };
+  }
+  sizes.sort((a, b) => a - b);
+  console.log(
+    `flags ${sizes.length}: min ${sizes[0]}, median ${sizes[Math.floor(sizes.length / 2)]}, max ${biggest.size} (${biggest.code})`,
+  );
+  console.log(`one visit (globe + biggest flag): ${globeSize + biggest.size} bytes`);
+  console.log(`all committed loader files: ${total} bytes`);
 }
-sizes.sort((a, b) => a - b);
-console.log(
-  `flags ${sizes.length}: min ${sizes[0]}, median ${sizes[Math.floor(sizes.length / 2)]}, max ${biggest.size} (${biggest.code})`,
-);
-console.log(`one visit (globe + biggest flag): ${globeSize + biggest.size} bytes`);
-console.log(`all committed loader files: ${total} bytes`);
+
+// run only as a script: tests import the pure helpers
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await main();
