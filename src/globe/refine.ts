@@ -83,3 +83,31 @@ export function refineLongEdges(
   }
   return { positions: Float32Array.from(pos), ids: Float32Array.from(id), indices: Uint32Array.from(tris) };
 }
+
+/** refineLongEdges in a worker; falls back to the main thread where workers fail. */
+export function refineInWorker(
+  positions: Float32Array,
+  ids: Float32Array,
+  indices: Uint32Array,
+  maxEdge: number,
+): Promise<Refined> {
+  return new Promise((resolve) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./refine-worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      resolve(refineLongEdges(positions, ids, indices, maxEdge));
+      return;
+    }
+    worker.onmessage = (e: MessageEvent<Refined>) => {
+      worker.terminate();
+      resolve(e.data);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      resolve(refineLongEdges(positions, ids, indices, maxEdge));
+    };
+    // copies, not transfers: the prepared meshes are reused by later globes
+    worker.postMessage({ positions, ids, indices, maxEdge });
+  });
+}

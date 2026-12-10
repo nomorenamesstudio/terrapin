@@ -20,7 +20,7 @@ import {
   ZEN_PAINT_URL,
 } from '../zen/config';
 import { createZenMaterials } from '../zen/cork';
-import { refineLongEdges } from './refine';
+import { refineInWorker } from './refine';
 import { zenFacetLevelForZoom } from '../zen/relief';
 import { decodeHeightPixels, heightAt, surfaceRadius } from '../zen/height';
 import type { HeightField } from '../zen/height';
@@ -142,13 +142,13 @@ export function displacedSphere(
  * as the terrain, so it projects onto exactly the same surface. The microstate lift
  * is already in the prepared positions.
  */
-function idGeometry(
+async function idGeometry(
   group: CountryGroup,
   radiusAt: (lon: number, lat: number) => number,
   idByCode: Map<string, number>,
   maxEdge: number,
   flat: boolean,
-): THREE.BufferGeometry {
+): Promise<THREE.BufferGeometry> {
   const mesh: MeshData = group.mesh;
   const rawIds = new Float32Array(mesh.positions.length / 3);
   for (const range of group.ranges)
@@ -156,7 +156,7 @@ function idGeometry(
   // A country triangle only has its outline's vertices, so its inside would be a flat
   // chord under the terrain's relief and the fill would slide against the terrain when
   // the camera is far from it. Splitting long edges lets inner points follow the surface.
-  const { positions, ids, indices } = refineLongEdges(mesh.positions, rawIds, mesh.indices, maxEdge);
+  const { positions, ids, indices } = await refineInWorker(mesh.positions, rawIds, mesh.indices, maxEdge);
   const v = new THREE.Vector3();
   for (let i = 0; i < positions.length; i += 3) {
     v.set(positions[i], positions[i + 1], positions[i + 2]);
@@ -373,19 +373,22 @@ export async function createCorkGlobe(
   );
   await setupStep();
   const idScene = new THREE.Scene();
-  const idGroup = (group: CountryGroup): { geometry: THREE.BufferGeometry; mesh: THREE.Mesh } => {
-    const geometry = idGeometry(group, radiusAt, idByCode, Math.PI / (opts.rings ?? 384), opts.flat ?? false);
-    const mesh = new THREE.Mesh(geometry, idMaterial);
-    idScene.add(mesh);
-    return { geometry, mesh };
+  const idGroup = async (group: CountryGroup): Promise<{ geometry: THREE.BufferGeometry; mesh: THREE.Mesh }> => {
+    const geometry = await idGeometry(group, radiusAt, idByCode, Math.PI / (opts.rings ?? 384), opts.flat ?? false);
+    return { geometry, mesh: new THREE.Mesh(geometry, idMaterial) };
   };
-  const idLand = idGroup(prepared.land);
+  // All six id meshes refine in workers at once; the main thread stays free meanwhile.
+  const [idLand, idMicroBase, idMicroEnlarged, idMicroWithoutVa, idUkraine, idRussia] = await Promise.all([
+    idGroup(prepared.land),
+    idGroup(prepared.micro.base),
+    idGroup(prepared.micro.enlarged),
+    idGroup(prepared.micro.withoutVa),
+    idGroup(prepared.crimea.ukraine),
+    idGroup(prepared.crimea.russia),
+  ]);
+  // added in a fixed order, whichever worker finished first
+  for (const g of [idLand, idMicroBase, idMicroEnlarged, idMicroWithoutVa, idUkraine, idRussia]) idScene.add(g.mesh);
   await setupStep();
-  const idMicroBase = idGroup(prepared.micro.base);
-  const idMicroEnlarged = idGroup(prepared.micro.enlarged);
-  const idMicroWithoutVa = idGroup(prepared.micro.withoutVa);
-  const idUkraine = idGroup(prepared.crimea.ukraine);
-  const idRussia = idGroup(prepared.crimea.russia);
   const idGeometries = [
     idLand.geometry,
     idMicroBase.geometry,
