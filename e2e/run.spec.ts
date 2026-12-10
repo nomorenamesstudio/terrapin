@@ -328,7 +328,7 @@ test('a seed from the URL seeds the first run and is never parsed as HTML', asyn
   const seed = '<img src=x onerror="window.pwned=1">';
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
   await expect(page.locator('#start-screen')).toBeVisible();
-  expect(await page.locator('#start-screen img').count()).toBe(0);
+  expect(await page.locator('#start-screen img:not(#start-logo)').count()).toBe(0);
   await page.getByRole('button', { name: 'Start' }).click();
   expect(await page.evaluate(() => window.__terrapin.state().seed)).toBe(seed);
   expect(page.url()).not.toContain('seed=');
