@@ -323,10 +323,12 @@ export function createEndScreen(opts: {
     if (sharing) return;
     const file = opts.shareFile();
     if (!file) return; // the button is disabled while the card renders
-    const canShare = (navigator as Navigator & { canShare?(data: ShareData): boolean }).canShare;
+    const nav = navigator as Navigator & { canShare?(data: ShareData): boolean };
     let acceptsFiles = false;
     try {
-      acceptsFiles = !!canShare?.({ files: [file] });
+      // Called on navigator itself: a detached canShare throws "Illegal invocation"
+      // in Safari, which used to send iOS to the download fallback.
+      acceptsFiles = !!nav.canShare?.({ files: [file] });
     } catch {
       acceptsFiles = false; // some browsers throw on file payloads they cannot share
     }

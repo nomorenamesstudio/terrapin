@@ -135,7 +135,11 @@ test('Share hands the image file to navigator.share; a cancelled sheet is not an
     w.__shareMode = 'ok';
     w.__shared = [];
     Object.defineProperty(navigator, 'canShare', {
-      value: (data: ShareData) => Array.isArray(data?.files) && data.files.length === 1,
+      // Like Safari, refuse a detached call (canShare read into a variable, called without navigator).
+      value: function (this: unknown, data: ShareData) {
+        if (this !== navigator) throw new TypeError('Illegal invocation');
+        return Array.isArray(data?.files) && data.files.length === 1;
+      },
       configurable: true,
     });
     Object.defineProperty(navigator, 'share', {
