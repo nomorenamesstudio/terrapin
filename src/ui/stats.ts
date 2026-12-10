@@ -16,6 +16,7 @@ import type { Level } from '../types';
 import type { ExtraCode } from '../worldview';
 import { createCredit } from './credit';
 import { icon } from './icons';
+import { createRegionPicker } from './region-picker';
 
 const LEVEL_LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const DASH = '\u2014';
@@ -59,8 +60,8 @@ export function createStatsScreen(opts: {
       </section>
       <section class="settings-group" aria-labelledby="stats-graph-title">
         <h2 id="stats-graph-title">Times over runs</h2>
-        <div id="stats-region" class="choices stats-regions" role="group" aria-label="Region"></div>
-        <div id="stats-level" class="choices stats-levels" role="group" aria-label="Level"></div>
+        <div id="stats-region"></div>
+        <div id="stats-level" class="choices stats-levels" role="group" aria-label="Difficulty"></div>
         <p id="stats-trend" class="stats-trend" aria-live="polite"></p>
         <p id="stats-chart-summary" class="settings-hint"></p>
         <div id="stats-chart" class="stats-chart"></div>
@@ -111,21 +112,21 @@ export function createStatsScreen(opts: {
   let data: StatsData = loadStats(opts.extras());
   let selectedRegion: Region = 'europe';
   let selectedLevel: Level = 'easy';
-
-  const button = (label: string): HTMLButtonElement => {
+  const regionPicker = createRegionPicker({
+    mount: regionGroup,
+    listId: 'stats-region-list',
+    value: selectedRegion,
+    label: (r) => REGION_LABEL[r],
+    onChange: (r) => {
+      selectedRegion = r;
+      renderGraph();
+    },
+  });
+  for (const level of LEVELS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = label;
-    return b;
-  };
-  for (const region of REGION_ORDER) {
-    const b = button(REGION_LABEL[region]);
-    b.dataset.region = region;
-    regionGroup.append(b);
-  }
-  for (const level of LEVELS) {
-    const b = button(LEVEL_LABEL[level]);
     b.dataset.level = level;
+    b.innerHTML = `${icon(level)}<span>${LEVEL_LABEL[level]}</span>`;
     levelGroup.append(b);
   }
 
@@ -156,8 +157,7 @@ export function createStatsScreen(opts: {
   };
 
   const renderPressed = (): void => {
-    for (const b of regionGroup.querySelectorAll<HTMLElement>('button'))
-      b.setAttribute('aria-pressed', String(b.dataset.region === selectedRegion));
+    regionPicker.setValue(selectedRegion);
     for (const b of levelGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.level === selectedLevel));
   };
@@ -321,13 +321,6 @@ export function createStatsScreen(opts: {
       (node) => !node.hasAttribute('disabled') && node.offsetParent !== null,
     );
 
-  regionGroup.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-region]');
-    if (!b) return;
-    selectedRegion = b.dataset.region as Region;
-    renderPressed();
-    renderGraph();
-  });
   levelGroup.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-level]');
     if (!b) return;

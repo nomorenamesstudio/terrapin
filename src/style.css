@@ -755,13 +755,16 @@ a:focus-visible {
 }
 
 /* Region: a custom dropdown so every choice shows its globe. */
-#start-region-pick {
+.region-pick {
   position: relative;
+}
+
+#start-region-pick {
   width: min(100%, 340px);
   margin: 0 auto 16px;
 }
 
-#start-regions {
+.region-btn {
   width: 100%;
   min-height: 50px;
   display: flex;
@@ -778,16 +781,16 @@ a:focus-visible {
   text-align: left;
 }
 
-#start-regions .region-name {
+.region-btn .region-name {
   flex: 1;
 }
 
-#start-regions > .ph {
+.region-btn > .ph {
   width: 16px;
   height: 16px;
 }
 
-#start-region-list {
+.region-list {
   position: absolute;
   left: 0;
   right: 0;
@@ -805,11 +808,11 @@ a:focus-visible {
   animation: menu-in 0.16s ease-out;
 }
 
-#start-region-list[hidden] {
+.region-list[hidden] {
   display: none;
 }
 
-#start-region-list li {
+.region-list li {
   min-height: 46px;
   display: flex;
   align-items: center;
@@ -822,7 +825,7 @@ a:focus-visible {
   opacity: 0.65;
 }
 
-#start-region-list li[aria-selected='true'] {
+.region-list li[aria-selected='true'] {
   opacity: 1;
   background: color-mix(in srgb, var(--c-accent-ink) 8%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--c-accent-ink);
@@ -1228,13 +1231,6 @@ a:focus-visible {
   margin-top: 8px;
 }
 
-/* Five region names share one row; the longest must stay on one line on a phone. */
-.stats-regions button {
-  padding: 0 4px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .stats-trend {
   margin: 16px 0 0;
   font-size: 15px;
@@ -1304,6 +1300,12 @@ a:focus-visible {
 .quiet.danger {
   border-color: var(--c-heart);
   color: var(--c-cream);
+}
+
+/* A destructive primary: solid danger fill, readable ink in both themes. */
+.danger-solid {
+  background: var(--c-heart);
+  color: var(--c-space);
 }
 
 .stats-warning {

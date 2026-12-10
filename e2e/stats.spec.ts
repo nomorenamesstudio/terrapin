@@ -208,13 +208,15 @@ test('with data: totals, bests per region and level, a hand-drawn graph with a t
   await noAxeViolations(page);
 
   // Another region and level has its own empty graph.
-  await page.locator('#stats-region').getByRole('button', { name: 'Africa', exact: true }).click();
+  await page.locator('#stats-region .region-btn').click();
+  await page.locator('#stats-region-list [data-region="africa"]').click();
   await page.locator('#stats-level').getByRole('button', { name: 'Hard', exact: true }).click();
   await expect(page.locator('#stats-chart')).toContainText('No Hard runs in Africa yet');
   await expect(page.locator('#stats-chart svg polyline')).toHaveCount(0);
   await expect(page.locator('#stats-table tbody tr')).toHaveCount(0);
 
-  await page.locator('#stats-region').getByRole('button', { name: 'Europe', exact: true }).click();
+  await page.locator('#stats-region .region-btn').click();
+  await page.locator('#stats-region-list [data-region="europe"]').click();
   await page.locator('#stats-level').getByRole('button', { name: 'Easy', exact: true }).click();
   await expect(page.locator('#stats-chart svg polyline')).toHaveCount(1);
 
