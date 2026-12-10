@@ -1,6 +1,8 @@
 // Setup pacing for the Cork globe, plus an on-device timing readout (`?timing` in the URL)
 // so a phone can show which step holds the page still.
 const marks: [string, number][] = [];
+// read at load: the app rewrites the address bar on some choices
+const TIMING = new URLSearchParams(location.search).has('timing');
 let last = 0;
 
 /**
@@ -21,7 +23,7 @@ export function setupStep(done: string): Promise<void> {
 
 /** With `?timing`: show the step times and the longest frame gaps of the next 3 s. */
 export function showTimings(): void {
-  if (!new URLSearchParams(location.search).has('timing')) return;
+  if (!TIMING) return;
   const gaps: number[] = [];
   let prev = performance.now();
   const end = prev + 3000;

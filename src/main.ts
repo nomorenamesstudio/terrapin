@@ -4,7 +4,9 @@ import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
 import { PRACTICE_RULES, RULES, parseParams } from './game/rules';
 import { closeLoader, createLoading, preloadLoading } from './ui/loading';
-import { createLabels } from './globe/labels';
+import { createLabels, labelAnchor } from './globe/labels';
+import { setDebugSkip } from './ui/debug';
+import './globe/progress'; // loaded up front so it reads ?timing before the URL is rewritten
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
@@ -88,6 +90,7 @@ async function main(): Promise<void> {
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let blinkTimer: ReturnType<typeof setInterval> | undefined;
   let blinkOn = false;
+  let debugRun = false; // finished by the debug button: never saved
   let practiceRun = false; // Practice: names on the map, no clock, nothing saved
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
@@ -405,6 +408,7 @@ async function main(): Promise<void> {
     haltPlayback(); // a new run never inherits the replay's frame callback
     if (started > 0) seed = randomSeed(); // every new run shuffles a new order
     started += 1;
+    debugRun = false;
     practiceRun = mode === 'practice';
     rules = practiceRun ? PRACTICE_RULES : RULES[level];
     applyLevel();
@@ -439,6 +443,29 @@ async function main(): Promise<void> {
     showFlag(run.order[run.index]);
     tick();
     timer = setInterval(tick, 100);
+    setDebugSkip(skipToEnd);
+  }
+
+  // Debug: place every remaining flag at its country's centre, then finish as usual.
+  function skipToEnd(): void {
+    if (!run || run.finishedMs !== null || playing) return;
+    debugRun = true;
+    const zoom = globe.getView().zoom;
+    let t = performance.now() - run.startedAt;
+    for (const code of run.order.slice(run.index)) {
+      const country = active.countries.find((c) => c.code === code)!;
+      const [lon, lat] = labelAnchor(country).at;
+      recorder.view(t, { lon, lat, zoom });
+      run = commit(run, code, rules, run.startedAt + t).state;
+      recorder.commit(t, code);
+      pins.plant(code, [lon, lat]);
+      for (const c of mergedWith(code, extras)) globe.fillCountry(c);
+      t += 40;
+    }
+    setDebugSkip(null);
+    if (practiceRun) finishPractice();
+    else finish();
+    requestRender();
   }
 
   function restart(): void {
@@ -456,6 +483,7 @@ async function main(): Promise<void> {
   // Back to the menu without finishing: the run is discarded, never saved. A run
   // that already appeared stays in the started count, but gets no history entry.
   function leave(): void {
+    setDebugSkip(null);
     settleRegion();
     clearTimeout(countTimer);
     clearInterval(timer);
@@ -619,6 +647,7 @@ async function main(): Promise<void> {
 
   // Practice ends quietly: no time, no best, no stats, no share card.
   function finishPractice(): void {
+    setDebugSkip(null);
     clearInterval(timer);
     hud.setCount(TOTAL, TOTAL);
     showFlag(null);
@@ -627,6 +656,7 @@ async function main(): Promise<void> {
   }
 
   function finish(): void {
+    setDebugSkip(null);
     clearInterval(timer);
     tick();
     hud.setCount(TOTAL, TOTAL);
@@ -641,8 +671,10 @@ async function main(): Promise<void> {
       splits: run!.splits,
       newBest: false,
     };
-    lastStats.newBest = saveBest(replay, extras);
-    recordRunFinished(region, level, lastStats.totalMs, lastStats.misses, extras);
+    if (!debugRun) {
+      lastStats.newBest = saveBest(replay, extras);
+      recordRunFinished(region, level, lastStats.totalMs, lastStats.misses, extras);
+    }
     showFlag(null);
     hud.hide();
     endScreen.show(lastStats);

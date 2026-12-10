@@ -6,6 +6,8 @@ import { countryAt, regionWorld } from '../data/hitTest';
 import { attachControls } from '../globe/controls';
 import { createPins } from '../globe/pins';
 import { setupStep, showTimings } from '../globe/progress';
+import { labelAnchor } from '../globe/labels';
+import { setDebugSkip } from '../ui/debug';
 import { REGION_START, type Region } from '../regions';
 import { saveZenMuted, type ZenLevel } from '../settings';
 import type { LonLat, View, WorldData } from '../types';
@@ -136,6 +138,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         persist();
         ui?.setCount(run.placed.length, run.order.length);
         if (zenFinished(run)) {
+          setDebugSkip(null);
           pins.setCurrent(null);
           ui?.showEnd(run.order.length);
         } else {
@@ -143,7 +146,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         }
       } else {
         pins.lift();
-        ui?.flash(hit ? `That's ${hit.name}` : "That's the sea");
+        ui?.flash(hit ? `That's ${names.get(hostOf(hit.code, extras)) ?? hit.name}` : "That's the sea");
       }
       requestRender();
     };
@@ -177,6 +180,24 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       setFlag();
     }
     requestRender();
+    // Debug (`?debug`): place every remaining flag at its country's centre and finish.
+    const skip = (): void => {
+      for (const code of run.order.filter((c) => !run.placed.some((p) => p.code === c))) {
+        const country = active.countries.find((c) => c.code === code)!;
+        const pin = labelAnchor(country).at;
+        run = placeFlag(run, code, pin) ?? run;
+        for (const c of mergedWith(code, extras)) globeRef.paint(c, pin);
+        pins.plant(code, pin);
+      }
+      globeRef.finishPaint();
+      persist();
+      ui?.setCount(run.placed.length, run.order.length);
+      pins.setCurrent(null);
+      ui?.showEnd(run.order.length);
+      setDebugSkip(null);
+      requestRender();
+    };
+    if (!zenFinished(run)) setDebugSkip(skip);
     // The loading screen stays until the flags on screen are baked: no empty pins.
     await setupStep('first frame');
     await pins.ready([...run.placed.map((p) => p.code), ...run.order.filter((c) => !run.placed.some((p) => p.code === c)).slice(0, 3)]);
@@ -199,6 +220,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       globeRef.render();
       pins.update();
       setFlag();
+      setDebugSkip(skip);
       root.focus({ preventScroll: true });
       requestRender();
     };
@@ -210,6 +232,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
 
     const session: ZenSession = {
       dispose(): void {
+        setDebugSkip(null);
         if (closed) return;
         closed = true;
         if (frame) cancelAnimationFrame(frame);
