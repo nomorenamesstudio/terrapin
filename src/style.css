@@ -90,6 +90,38 @@ body {
   pointer-events: none;
 }
 
+/* Aim options (Settings): the default dot above, then these. */
+:root[data-reticle='laser'] #dot {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: #ff2b2b;
+  box-shadow: 0 0 4px 1px #ff2b2b, 0 0 12px 4px rgba(255, 43, 43, 0.55);
+}
+
+:root[data-reticle='crosshair'] #dot {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--c-dot), var(--c-dot)) 0 50% / 11px 2px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 100% 50% / 11px 2px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 50% 0 / 2px 11px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 50% 100% / 2px 11px no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px var(--c-dot-ring)) drop-shadow(0 0 1px var(--c-dot-ring));
+}
+
+/* A soft spot on the globe, as if the floating pick were casting it. */
+:root[data-reticle='shadow'] #dot {
+  width: 22px;
+  height: 9px;
+  margin: -4px 0 0 -11px;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0));
+  box-shadow: none;
+}
+
 /* ---- buttons ---- */
 
 button {

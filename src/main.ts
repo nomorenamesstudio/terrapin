@@ -15,6 +15,8 @@ import {
   loadExtras,
   loadGlobeStyle,
   loadHints,
+  loadReticle,
+  saveReticle,
   loadModeChoice,
   loadThemeChoice,
   loadZenMuted,
@@ -209,7 +211,16 @@ async function main(): Promise<void> {
     requestRender();
   }
 
+  const applyReticle = (r: string): void => {
+    document.documentElement.dataset.reticle = r;
+  };
+  applyReticle(loadReticle());
   const settings = createSettingsScreen({
+    reticle: loadReticle(),
+    onReticle: (r) => {
+      saveReticle(r);
+      applyReticle(r);
+    },
     theme: themeChoice,
     style: globeStyle,
     extras,

@@ -3,6 +3,8 @@
 // is shared with the start screen.
 import {
   GLOBE_STYLES,
+  RETICLES,
+  type ReticleChoice,
   THEME_CHOICES,
   type GlobeStyle,
   type ThemeChoice,
@@ -37,7 +39,16 @@ const STYLE_HINT: Record<GlobeStyle, string> = {
   cork: 'Carved cork relief and a painterly fill, like Zen.',
 };
 
+const RETICLE_LABEL: Record<ReticleChoice, string> = {
+  dot: 'Dot',
+  laser: 'Laser',
+  crosshair: 'Crosshair',
+  shadow: 'Shadow',
+};
+
 export function createSettingsScreen(opts: {
+  reticle: ReticleChoice;
+  onReticle(choice: ReticleChoice): void;
   theme: ThemeChoice;
   style: GlobeStyle;
   extras: ExtraCode[];
@@ -78,6 +89,13 @@ export function createSettingsScreen(opts: {
           ).join('')}
         </div>
         <p id="settings-style-hint" class="settings-hint"></p>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-aim-label">
+        <h2 id="settings-aim-label">Aim</h2>
+        <div id="settings-aim" class="choices" role="group" aria-labelledby="settings-aim-label">
+          ${RETICLES.map((r) => `<button type="button" data-reticle="${r}">${RETICLE_LABEL[r]}</button>`).join('')}
+        </div>
+        <p class="settings-hint">What marks the spot under the flag.</p>
       </section>
       <section class="settings-group" aria-labelledby="settings-world-label">
         <h2 id="settings-world-label">World view</h2>
@@ -128,6 +146,7 @@ export function createSettingsScreen(opts: {
   const themeGroup = el.querySelector<HTMLElement>('#settings-theme')!;
   const styleGroup = el.querySelector<HTMLElement>('#settings-style')!;
   const styleHint = el.querySelector<HTMLElement>('#settings-style-hint')!;
+  const aimGroup = el.querySelector<HTMLElement>('#settings-aim')!;
   const extrasGroup = el.querySelector<HTMLElement>('#settings-extras')!;
   const crimeaGroup = el.querySelector<HTMLElement>('#settings-crimea')!;
   const back = el.querySelector<HTMLButtonElement>('#btn-settings-back')!;
@@ -137,6 +156,8 @@ export function createSettingsScreen(opts: {
   const paint = (): void => {
     for (const b of themeGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.theme === opts.theme));
+    for (const b of aimGroup.querySelectorAll<HTMLElement>('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.reticle === opts.reticle));
     for (const b of styleGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.style === opts.style));
     styleHint.textContent = styleNote ?? STYLE_HINT[opts.style];
@@ -161,6 +182,13 @@ export function createSettingsScreen(opts: {
     styleNote = null;
     paint();
     opts.onStyle(opts.style);
+  });
+  aimGroup.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-reticle]');
+    if (!btn) return;
+    opts.reticle = btn.dataset.reticle as ReticleChoice;
+    paint();
+    opts.onReticle(opts.reticle);
   });
   extrasGroup.addEventListener('change', () => {
     opts.extras = [...extrasGroup.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]

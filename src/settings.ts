@@ -12,6 +12,7 @@ import {
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 export type GlobeStyle = 'atlas' | 'lowpoly' | 'cork';
+export type ReticleChoice = 'dot' | 'laser' | 'crosshair' | 'shadow';
 export type ModeChoice = 'speedrun' | 'practice' | 'zen';
 export type ZenLevel = 'easy' | 'normal';
 
@@ -23,6 +24,8 @@ export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark']
 export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly', 'cork'];
 export const MODE_CHOICES: readonly ModeChoice[] = ['speedrun', 'practice', 'zen'];
 export const ZEN_LEVELS: readonly ZenLevel[] = ['easy', 'normal'];
+export const RETICLES: readonly ReticleChoice[] = ['dot', 'laser', 'crosshair', 'shadow'];
+export const RETICLE_KEY = 'terrapin.reticle';
 export const THEME_KEY = 'terrapin.theme';
 export const GLOBE_STYLE_KEY = 'terrapin.globeStyle';
 export const EXTRAS_KEY = 'terrapin.extras';
@@ -125,4 +128,13 @@ export function loadHints(): boolean {
 
 export function saveHints(on: boolean): void {
   write(HINTS_KEY, on ? 'on' : 'off');
+}
+
+export function loadReticle(): ReticleChoice {
+  const raw = read(RETICLE_KEY);
+  return RETICLES.includes(raw as ReticleChoice) ? (raw as ReticleChoice) : 'dot';
+}
+
+export function saveReticle(choice: ReticleChoice): void {
+  write(RETICLE_KEY, choice);
 }

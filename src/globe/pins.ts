@@ -75,19 +75,21 @@ function clothCanvas(raster: HTMLCanvasElement): { canvas: HTMLCanvasElement; wi
 
 // Rounded, tapered toothpick with longitudinal grain, a soft specular line and a
 // contact shadow where the needle point meets the globe.
-function drawWood(x: CanvasRenderingContext2D): void {
+function drawWood(x: CanvasRenderingContext2D, floating: boolean): void {
   x.save();
   // Offset a touch to the light's cast side, so this reads as a shadow on the globe
   // rather than a knob on the end of the pick.
-  const ground = x.createRadialGradient(TIP_X + 1.2, PIN_H - 1.4, 0.2, TIP_X + 1.2, PIN_H - 1.4, 6.2);
-  ground.addColorStop(0, 'rgba(0,0,0,0.4)');
-  ground.addColorStop(0.35, 'rgba(0,0,0,0.24)');
-  ground.addColorStop(0.7, 'rgba(0,0,0,0.08)');
-  ground.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = ground;
-  x.beginPath();
-  x.ellipse(TIP_X + 1.2, PIN_H - 1.4, 6.2, 2.6, 0, 0, Math.PI * 2);
-  x.fill();
+  if (!floating) {
+    const ground = x.createRadialGradient(TIP_X + 1.2, PIN_H - 1.4, 0.2, TIP_X + 1.2, PIN_H - 1.4, 6.2);
+    ground.addColorStop(0, 'rgba(0,0,0,0.4)');
+    ground.addColorStop(0.35, 'rgba(0,0,0,0.24)');
+    ground.addColorStop(0.7, 'rgba(0,0,0,0.08)');
+    ground.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = ground;
+    x.beginPath();
+    x.ellipse(TIP_X + 1.2, PIN_H - 1.4, 6.2, 2.6, 0, 0, Math.PI * 2);
+    x.fill();
+  }
   x.restore();
 
   const shaft = new Path2D();
@@ -161,16 +163,18 @@ function drawWood(x: CanvasRenderingContext2D): void {
   x.lineWidth = 0.3;
   x.stroke();
   // The last few millimetres are inside the surface: keep the point in shadow.
-  const entering = x.createLinearGradient(0, 108, 0, PIN_H);
-  entering.addColorStop(0, 'rgba(40,24,10,0)');
-  entering.addColorStop(1, 'rgba(40,24,10,0.4)');
-  x.fillStyle = entering;
-  x.fillRect(TIP_X - 3, 108, 6, PIN_H - 108);
+  if (!floating) {
+    const entering = x.createLinearGradient(0, 108, 0, PIN_H);
+    entering.addColorStop(0, 'rgba(40,24,10,0)');
+    entering.addColorStop(1, 'rgba(40,24,10,0.4)');
+    x.fillStyle = entering;
+    x.fillRect(TIP_X - 3, 108, 6, PIN_H - 108);
+  }
   x.restore();
 }
 
-function drawPin(x: CanvasRenderingContext2D, cloth: HTMLCanvasElement, w: number): void {
-  drawWood(x);
+function drawPin(x: CanvasRenderingContext2D, cloth: HTMLCanvasElement, w: number, floating: boolean): void {
+  drawWood(x, floating);
   // The flag casts a soft shadow on the globe (and on the top of its own stick).
   x.save();
   x.shadowColor = 'rgba(0,0,0,0.34)';
@@ -182,8 +186,10 @@ function drawPin(x: CanvasRenderingContext2D, cloth: HTMLCanvasElement, w: numbe
 }
 
 /** The full toothpick for a flag as a data URL, rendered once and cached per code. */
-function pinUrl(code: string): Promise<string> {
-  const cached = pinCache.get(code);
+/** `floating` is the flag in hand: no contact shadow, it is not touching the globe. */
+function pinUrl(code: string, floating = false): Promise<string> {
+  const key = floating ? `${code}|float` : code;
+  const cached = pinCache.get(key);
   if (cached) return cached;
   const done = flagRaster(code).then((raster) => {
     const { canvas: cloth, width: w } = clothCanvas(raster);
@@ -192,10 +198,10 @@ function pinUrl(code: string): Promise<string> {
     c.height = PIN_H * RES;
     const x = c.getContext('2d')!;
     x.scale(RES, RES);
-    drawPin(x, cloth, w);
+    drawPin(x, cloth, w, floating);
     return c.toDataURL('image/png');
   });
-  pinCache.set(code, done);
+  pinCache.set(key, done);
   return done;
 }
 
@@ -226,11 +232,11 @@ export function createPins(
   layer.className = 'pins';
   root.append(layer);
 
-  const mount = (code: string, alt: string): HTMLImageElement => {
+  const mount = (code: string, alt: string, floating = false): HTMLImageElement => {
     const img = document.createElement('img');
     img.alt = alt;
     img.decoding = 'async';
-    void pinUrl(code).then((url) => {
+    void pinUrl(code, floating).then((url) => {
       img.src = url;
     });
     return img;
@@ -283,10 +289,10 @@ export function createPins(
       // a fresh <img> per flag: no stale raster of the previous flag can linger
       currentImg?.remove();
       wave.style.opacity = '0'; // no stale mask while the next flag bakes
-      const img = mount(code, name ?? '');
+      const img = mount(code, name ?? '', true);
       currentImg = img;
       current.insertBefore(img, wave);
-      void pinUrl(code).then((url) => {
+      void pinUrl(code, true).then((url) => {
         if (currentImg !== img) return; // the player already moved on
         const mask = `url("${url}")`;
         wave.style.setProperty('-webkit-mask-image', mask);
