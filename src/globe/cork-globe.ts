@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { MAX_ZOOM } from './controls';
 import { lonLatToVec, vecToLonLat } from './mesh';
 import type { CountryGroup, MeshData, PreparedGeometry } from './prepare';
-import { createTracker } from './progress';
+import { setupStep } from './progress';
 import { safeCameraDistance } from '../zen/camera';
 import {
   ZEN_CORK_ALBEDO_URL,
@@ -46,10 +46,10 @@ type PaintRecord = {
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const wrapLon = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
 
-async function bitmapOf(url: string, tracker: ReturnType<typeof createTracker>): Promise<ImageBitmap> {
+async function bitmapOf(url: string): Promise<ImageBitmap> {
   const res = await fetch(new URL(url, document.baseURI).href);
   if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-  return createImageBitmap(await tracker.read(res, tracker.add()), {
+  return createImageBitmap(await res.blob(), {
     colorSpaceConversion: 'none',
     premultiplyAlpha: 'none',
   });
@@ -268,20 +268,22 @@ export async function createCorkGlobe(
   let corkAlbedoTexture: THREE.Texture;
   let corkNormalTexture: THREE.Texture;
   try {
-    const tracker = createTracker();
     const [heightBitmap, normalBitmap, paintBitmap, corkAlbedoBitmap, corkNormalBitmap] =
       await Promise.all([
-        bitmapOf(ZEN_HEIGHT_URL, tracker),
-        bitmapOf(ZEN_NORMAL_URL, tracker),
-        bitmapOf(ZEN_PAINT_URL, tracker),
-        bitmapOf(ZEN_CORK_ALBEDO_URL, tracker),
-        bitmapOf(ZEN_CORK_NORMAL_URL, tracker),
+        bitmapOf(ZEN_HEIGHT_URL),
+        bitmapOf(ZEN_NORMAL_URL),
+        bitmapOf(ZEN_PAINT_URL),
+        bitmapOf(ZEN_CORK_ALBEDO_URL),
+        bitmapOf(ZEN_CORK_NORMAL_URL),
       ]);
+    await setupStep();
     const heightCanvas = canvasFromBitmap(heightBitmap);
     field = fieldFromCanvas(heightCanvas);
     heightTexture = textureOf(heightCanvas, THREE.NoColorSpace, true);
+    await setupStep();
     normalTexture = textureOf(canvasFromBitmap(normalBitmap), THREE.NoColorSpace, true);
     paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
+    await setupStep();
     paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     corkAlbedoTexture = textureOf(canvasFromBitmap(corkAlbedoBitmap), THREE.SRGBColorSpace, true);
     corkNormalTexture = textureOf(canvasFromBitmap(corkNormalBitmap), THREE.NoColorSpace, true);
@@ -369,6 +371,7 @@ export async function createCorkGlobe(
     opts.rings ?? 384,
     opts.flat ?? false,
   );
+  await setupStep();
   const idScene = new THREE.Scene();
   const idGroup = (group: CountryGroup): { geometry: THREE.BufferGeometry; mesh: THREE.Mesh } => {
     const geometry = idGeometry(group, radiusAt, idByCode, Math.PI / (opts.rings ?? 384), opts.flat ?? false);
@@ -377,6 +380,7 @@ export async function createCorkGlobe(
     return { geometry, mesh };
   };
   const idLand = idGroup(prepared.land);
+  await setupStep();
   const idMicroBase = idGroup(prepared.micro.base);
   const idMicroEnlarged = idGroup(prepared.micro.enlarged);
   const idMicroWithoutVa = idGroup(prepared.micro.withoutVa);
@@ -408,6 +412,15 @@ export async function createCorkGlobe(
 
   const sphere = new THREE.Mesh(sphereGeometry, materials.cork);
   scene.add(sphere);
+  // Upload the textures and compile the shaders now, one step at a time, so the first
+  // frame does not freeze the loading screen. compileAsync uses parallel compile where
+  // the browser has it.
+  for (const t of [heightTexture, normalTexture, paintTexture, corkAlbedoTexture, corkNormalTexture]) {
+    renderer.initTexture(t);
+    await setupStep();
+  }
+  await renderer.compileAsync(scene, camera);
+  await setupStep();
 
   const paints = new Map<string, PaintRecord>();
   const active = new Set<string>();

@@ -185,21 +185,34 @@ function drawPin(x: CanvasRenderingContext2D, cloth: HTMLCanvasElement, w: numbe
   x.restore();
 }
 
-/** The full toothpick for a flag as a data URL, rendered once and cached per code. */
+// The woven cloth is the expensive part: bake it once per code for both pin variants.
+const clothCache = new Map<string, Promise<{ canvas: HTMLCanvasElement; width: number }>>();
+function clothFor(code: string): Promise<{ canvas: HTMLCanvasElement; width: number }> {
+  let cloth = clothCache.get(code);
+  if (!cloth) {
+    cloth = flagRaster(code).then(clothCanvas);
+    clothCache.set(code, cloth);
+  }
+  return cloth;
+}
+
+/** The full toothpick for a flag as an image URL, rendered once and cached per code. */
 /** `floating` is the flag in hand: no contact shadow, it is not touching the globe. */
 function pinUrl(code: string, floating = false): Promise<string> {
   const key = floating ? `${code}|float` : code;
   const cached = pinCache.get(key);
   if (cached) return cached;
-  const done = flagRaster(code).then((raster) => {
-    const { canvas: cloth, width: w } = clothCanvas(raster);
+  const done = clothFor(code).then(({ canvas: cloth, width: w }) => {
     const c = document.createElement('canvas');
     c.width = (w + 6) * RES;
     c.height = PIN_H * RES;
     const x = c.getContext('2d')!;
     x.scale(RES, RES);
     drawPin(x, cloth, w, floating);
-    return c.toDataURL('image/png');
+    // toBlob encodes off the main thread; toDataURL would block it for every pin
+    return new Promise<string>((resolve) =>
+      c.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : c.toDataURL('image/png')), 'image/png'),
+    );
   });
   pinCache.set(key, done);
   return done;
@@ -226,6 +239,8 @@ export function createPins(
   count(): number;
   /** Bake the pins for flags coming up, so they appear the moment they are needed. */
   preload(codes: string[]): void;
+  /** Resolves once these flags' pins are baked. */
+  ready(codes: string[]): Promise<void>;
 } {
   const root = opts.root ?? document.querySelector<HTMLElement>('#app')!;
   const prefix = opts.idPrefix ?? '';
@@ -326,6 +341,9 @@ export function createPins(
       current.classList.add('lift');
     },
     clear: clearAll,
+    async ready(codes: string[]) {
+      await Promise.all(codes.flatMap((c) => [pinUrl(c, true), pinUrl(c)]));
+    },
     preload(codes: string[]) {
       for (const code of codes) {
         void pinUrl(code, true);
