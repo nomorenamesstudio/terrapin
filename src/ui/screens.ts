@@ -50,6 +50,17 @@ export function createStartScreen(opts: {
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
+      <label id="start-region-pick">
+        <span class="sr-only">Region</span>
+        <select id="start-regions">
+          ${REGION_ORDER.map(
+            (r) =>
+              `<option value="${r}"${r === opts.region ? ' selected' : ''}>${REGION_LABEL[r]}</option>`,
+          ).join('')}
+        </select>
+        ${icon('region')}
+      </label>
+      <p id="start-foot"></p>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
         <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Speedrun</span></button>
         <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
@@ -70,17 +81,6 @@ export function createStartScreen(opts: {
         </span>
       </div>
       <p id="start-hint"></p>
-      <label id="start-region-pick">
-        <span class="sr-only">Region</span>
-        <select id="start-regions">
-          ${REGION_ORDER.map(
-            (r) =>
-              `<option value="${r}"${r === opts.region ? ' selected' : ''}>${REGION_LABEL[r]}</option>`,
-          ).join('')}
-        </select>
-        ${icon('region')}
-      </label>
-      <p id="start-foot"></p>
       <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
       <p id="start-notice" role="status" hidden></p>
     </div>`;
