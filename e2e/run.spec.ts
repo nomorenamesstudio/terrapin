@@ -118,10 +118,15 @@ test('a full 44-flag run: wrong commit +2 s, Enter and Space commit, share copie
 
   // Share (secondary): no native sheet in this browser, so the run link is copied
   await page.locator('#btn-end-share').click();
-  await expect(page.locator('#btn-end-share')).toContainText('Link copied');
+  await page.locator('#btn-share-go').click();
+  await expect(page.locator('#btn-share-go')).toContainText('Link copied');
   const shared = await page.evaluate(() => navigator.clipboard.readText());
   expect(shared).toContain(`seed=${finalState.seed}`);
   expect(shared).toContain('level=easy');
+
+  // The share dialog is modal: close it before using the end screen again.
+  await page.locator('#btn-share-close').click();
+  await expect(page.locator('#share-dialog')).toBeHidden();
 
   // Play again starts a fresh order with a new seed, written into the URL
   await page.getByRole('button', { name: 'Play again' }).click();

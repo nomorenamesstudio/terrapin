@@ -10,7 +10,8 @@ const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8
 const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
 const easy = regionWorld(world, new Set(EUROPE), true);
 const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
-const ZEN_KEY = 'terrapin.zen.progress.europe.easy.none';
+// The default extras set is all four on, so its key is va-ps-xk-tw, not none.
+const ZEN_KEY = 'terrapin.zen.progress.europe.easy.va-ps-xk-tw';
 
 type ZenState = {
   region: string;
@@ -209,7 +210,7 @@ test.describe('zen play', () => {
     const fresh = await state(page);
     expect(fresh.region).toBe('europe');
     expect(fresh.level).toBe('easy');
-    expect(fresh.extras).toEqual([]);
+    expect(fresh.extras).toEqual([...DEFAULT_EXTRAS]);
     expect(fresh.total).toBe(EUROPE.length);
     expect(fresh.index).toBe(0);
     expect(fresh.next).toBe(fresh.order[0]);
@@ -360,7 +361,7 @@ test.describe('zen play', () => {
       },
       {
         key: ZEN_KEY,
-        data: { v: 1, region: 'europe', level: 'easy', extras: [], order, placed },
+        data: { v: 1, region: 'europe', level: 'easy', extras: [...DEFAULT_EXTRAS], order, placed },
       },
     );
     await page.reload();
@@ -443,8 +444,15 @@ test('zen start button says Continue when a saved run exists', async ({ page }) 
   await page.evaluate(() => {
     const placed = [{ code: 'FR', pin: [2, 47] }];
     localStorage.setItem(
-      'terrapin.zen.progress.europe.easy.none',
-      JSON.stringify({ v: 1, region: 'europe', level: 'easy', extras: [], order: ['FR', 'DE'], placed }),
+      'terrapin.zen.progress.europe.easy.va-ps-xk-tw',
+      JSON.stringify({
+        v: 1,
+        region: 'europe',
+        level: 'easy',
+        extras: ['VA', 'PS', 'XK', 'TW'],
+        order: ['FR', 'DE'],
+        placed,
+      }),
     );
   });
   await page.reload();

@@ -11,7 +11,8 @@ const SEED = 'e2e-stats';
 const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8'));
 const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
 const easy = regionWorld(world, new Set(EUROPE), true);
-const DEFAULT_STATS_KEY = 'terrapin.stats.none';
+// The all-four-extras set (now the default) uses the legacy unsuffixed stats key.
+const DEFAULT_STATS_KEY = 'terrapin.stats';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {

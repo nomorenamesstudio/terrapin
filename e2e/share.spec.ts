@@ -163,15 +163,16 @@ test('Share hands the image and link to navigator.share; a cancelled sheet is no
   });
   await page.locator('#btn-end-share').click();
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().shareReady)).toBe(true);
+  await page.locator('#btn-share-go').click();
   await page.waitForTimeout(300);
-  await expect(page.locator('#btn-end-share')).toHaveText(/Share/);
+  await expect(page.locator('#btn-share-go')).toHaveText(/Share/);
   expect(downloads).toBe(0);
 
   await page.evaluate(() => {
     (window as unknown as Record<string, unknown>).__shareMode = 'ok';
   });
-  await page.locator('#btn-end-share').click();
-  await expect(page.locator('#btn-end-share')).toHaveText('Shared');
+  await page.locator('#btn-share-go').click();
+  await expect(page.locator('#btn-share-go')).toHaveText('Shared');
   const shared = await page.evaluate(
     () => (window as unknown as { __shared: { files: number; type: string; text: string }[] }).__shared,
   );
@@ -196,6 +197,7 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
 
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#btn-end-share').click();
+  await page.locator('#btn-share-go').click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/\.png$/);
   const path = await download.path();
@@ -205,7 +207,7 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   expect(meta.width).toBe(1080);
   expect(meta.height).toBe(1350);
 
-  await expect(page.locator('#btn-end-share')).toContainText(/saved|link/i);
+  await expect(page.locator('#btn-share-go')).toContainText(/saved|link/i);
   const shared = await page.evaluate(() => navigator.clipboard.readText());
   expect(shared).toContain(`seed=${seed}`);
   expect(shared).toContain('level=easy');
@@ -219,4 +221,35 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   expect(opened.seed).toBe(seed);
   expect(opened.level).toBe('easy');
   await expect(page.locator('#flag-name')).toHaveText(nameOf.get(order[0])!);
+});
+
+test('the share card look can be set to Light and Low-poly, with a preview, and is remembered', async ({
+  page,
+}) => {
+  await fullRun(page);
+  await page.locator('#btn-end-share').click();
+  const preview = page.locator('#share-preview');
+  await expect(preview).toHaveAttribute('src', /^blob:/);
+  const corner = async (): Promise<number[]> =>
+    page.evaluate(async () => {
+      const img = document.querySelector<HTMLImageElement>('#share-preview')!;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const x = c.getContext('2d')!;
+      x.drawImage(img, 0, 0);
+      return [...x.getImageData(20, c.height - 20, 1, 1).data.slice(0, 3)];
+    });
+  const dark = await corner();
+  expect(Math.max(...dark)).toBeLessThan(40); // dark card background
+
+  const before = await preview.getAttribute('src');
+  await page.locator('#share-theme [data-theme="light"]').click();
+  await page.locator('#share-style [data-style="lowpoly"]').click();
+  await expect(preview).not.toHaveAttribute('src', before!);
+  await expect(page.locator('#btn-share-go')).toBeEnabled();
+  expect(Math.min(...(await corner()))).toBeGreaterThan(180); // light card background
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.cardLook'))).toBe('light-lowpoly');
+  await expect(page.locator('#share-theme [data-theme="light"]')).toHaveAttribute('aria-pressed', 'true');
 });

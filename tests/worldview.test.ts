@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  hostOf,
+  mergedWith,
   ALL_EXTRAS,
   DEFAULT_CRIMEA,
   DEFAULT_EXTRAS,
@@ -49,28 +51,38 @@ const replay = (totalMs: number, region: 'europe' | 'africa' = 'europe'): Replay
 });
 
 describe('world view values', () => {
-  it('has four extras, all off by default, and Crimea in Ukraine by default', () => {
+  it('has four extras, all on by default, and Crimea in Ukraine by default', () => {
     expect([...EXTRA_CODES].sort()).toEqual(['PS', 'TW', 'VA', 'XK']);
-    expect(DEFAULT_EXTRAS).toEqual([]);
+    expect(DEFAULT_EXTRAS).toEqual([...EXTRA_CODES]);
     expect(DEFAULT_CRIMEA).toBe('ukraine');
     expect(ALL_EXTRAS).toHaveLength(4);
     expect(EXTRAS_SETS).toHaveLength(16);
   });
 
   it('counts only selected extras from the region list', () => {
-    expect(activeCodes('europe', DEFAULT_EXTRAS)).toHaveLength(44);
+    expect(activeCodes('europe', [])).toHaveLength(44);
     expect(activeCodes('europe', ALL_EXTRAS)).toHaveLength(46);
-    expect(activeCodes('asia', DEFAULT_EXTRAS)).toHaveLength(61);
+    expect(activeCodes('asia', [])).toHaveLength(61);
     expect(activeCodes('asia', ALL_EXTRAS)).toHaveLength(63);
-    expect(activeCodes('world', DEFAULT_EXTRAS)).toHaveLength(193);
+    expect(activeCodes('world', [])).toHaveLength(193);
     expect(activeCodes('world', ALL_EXTRAS)).toHaveLength(197);
-    expect(activeCodes('africa', DEFAULT_EXTRAS)).toHaveLength(54);
+    expect(activeCodes('africa', [])).toHaveLength(54);
     expect(activeCodes('europe', ['VA', 'XK'])).toContain('VA');
     expect(activeCodes('europe', ['VA', 'XK'])).toContain('XK');
-    expect(activeCodes('europe', DEFAULT_EXTRAS)).not.toContain('VA');
-    expect(activeCodes('europe', DEFAULT_EXTRAS)).not.toContain('XK');
-    expect(activeCodes('asia', DEFAULT_EXTRAS)).not.toContain('PS');
-    expect(activeCodes('asia', DEFAULT_EXTRAS)).not.toContain('TW');
+    expect(activeCodes('europe', [])).not.toContain('VA');
+    expect(activeCodes('europe', [])).not.toContain('XK');
+    expect(activeCodes('asia', [])).not.toContain('PS');
+    expect(activeCodes('asia', [])).not.toContain('TW');
+  });
+
+  it('merges a switched-off extra into its host for judging and painting', () => {
+    expect(hostOf('XK', [])).toBe('RS');
+    expect(hostOf('XK', ['XK'])).toBe('XK');
+    expect(hostOf('TW', ['VA'])).toBe('CN');
+    expect(hostOf('FR', [])).toBe('FR');
+    expect(mergedWith('RS', [])).toEqual(['RS', 'XK']);
+    expect(mergedWith('RS', ['XK'])).toEqual(['RS']);
+    expect(mergedWith('IL', ['VA', 'XK', 'TW'])).toEqual(['IL', 'PS']);
   });
 
   it('keeps only known extras from a stored value, in canonical order', () => {
@@ -109,7 +121,7 @@ describe('world view values', () => {
 
 describe('world view settings', () => {
   it('defaults safely when storage is absent, broken or full of bad values', () => {
-    expect(loadExtras()).toEqual([]);
+    expect(loadExtras()).toEqual([...EXTRA_CODES]);
     expect(loadCrimeaChoice()).toBe('ukraine');
     expect(() => saveExtras(['VA'])).not.toThrow();
     expect(() => saveCrimeaChoice('russia')).not.toThrow();
@@ -126,7 +138,7 @@ describe('world view settings', () => {
         throw new Error('blocked');
       },
     });
-    expect(loadExtras()).toEqual([]);
+    expect(loadExtras()).toEqual([...EXTRA_CODES]);
     expect(loadCrimeaChoice()).toBe('ukraine');
     expect(() => saveExtras(['XK'])).not.toThrow();
     expect(() => saveCrimeaChoice('russia')).not.toThrow();

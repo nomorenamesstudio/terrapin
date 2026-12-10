@@ -1,3 +1,4 @@
+import type { CardLook } from './ui/share';
 import {
   DEFAULT_EXTRAS,
   parseCrimeaChoice,
@@ -137,4 +138,19 @@ export function loadReticle(): ReticleChoice {
 
 export function saveReticle(choice: ReticleChoice): void {
   write(RETICLE_KEY, choice);
+}
+
+const CARD_LOOK_KEY = 'terrapin.cardLook';
+
+/** The share card's theme and globe style, `dark-atlas` by default. */
+export function loadCardLook(): CardLook {
+  const [theme, style] = (read(CARD_LOOK_KEY) ?? '').split('-');
+  return {
+    theme: theme === 'light' ? 'light' : 'dark',
+    style: style === 'lowpoly' ? 'lowpoly' : 'atlas',
+  };
+}
+
+export function saveCardLook(look: CardLook): void {
+  write(CARD_LOOK_KEY, `${look.theme}-${look.style}`);
 }

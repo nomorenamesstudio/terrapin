@@ -101,7 +101,7 @@ export function createSettingsScreen(opts: {
         <h2 id="settings-world-label">World view</h2>
         <p>Terrapin is a game about maps, not about politics. Borders are contested in many places, and nothing here is meant to take a side or to offend anyone. These are simply the choices that make the game playable, and World view lets you set it up your own way.</p>
         <h3 id="settings-sovereign-label">Sovereign areas</h3>
-        <p class="settings-hint">The full list is the 193 UN members by default. An unchecked place is grey land with no flag, and a commit there is a miss.</p>
+        <p class="settings-hint">All four are on by default. A place you switch off has no flag of its own and counts as part of another country: Vatican City as Italy, Palestine as Israel, Kosovo as Serbia, Taiwan as China.</p>
         <div id="settings-extras" class="check-list" role="group" aria-labelledby="settings-sovereign-label">
           ${EXTRA_CODES.map(
             (code) =>

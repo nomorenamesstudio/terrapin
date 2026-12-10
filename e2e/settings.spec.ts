@@ -116,8 +116,8 @@ test('the cog opens settings as its own screen: back/Escape close it, focus retu
   await expect(settings).toContainText('flag-icons');
   await expect(settings).toContainText('Phosphor');
   await expect(settings).toContainText('Fraunces');
-  await expect(settings).toContainText('193 UN members');
-  await expect(settings).toContainText('UN members');
+  await expect(settings).toContainText('All four are on by default');
+  await expect(settings).toContainText('counts as part of another country');
   await expect(settings).toContainText('Sovereign areas');
   await expect(settings).toContainText('Crimea is drawn as Ukraine');
   await expect(settings).toContainText(`v${VERSION}`);
@@ -152,27 +152,33 @@ test('World view checkboxes and the Crimea radio apply live, persist, and keep t
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.locator('#settings-screen');
+  // All four extras are on by default now.
   for (const label of ['Vatican City', 'Palestine', 'Kosovo', 'Taiwan'])
-    await expect(settings.getByLabel(label)).not.toBeChecked();
+    await expect(settings.getByLabel(label)).toBeChecked();
   await expect(settings.getByRole('radio', { name: 'Ukraine' })).toBeChecked();
   await expect(settings.getByRole('radio', { name: 'Russia' })).not.toBeChecked();
 
-  await settings.getByLabel('Vatican City').check();
-  await settings.getByLabel('Kosovo').check();
-  const withBoth = activeCodes('europe', ['VA', 'XK']).length;
-  expect((await state()).total).toBe(withBoth);
+  // Switching the two European extras off drops them from the Europe list live
+  // (they now count as their hosts rather than vanishing, but have no flag of their own).
+  await settings.getByLabel('Vatican City').uncheck();
+  await settings.getByLabel('Kosovo').uncheck();
+  const withoutBoth = activeCodes('europe', ['PS', 'TW']).length;
+  expect((await state()).total).toBe(withoutBoth);
   await page.keyboard.press('Escape');
-  await expect(page.locator('#start-region-list [data-region=\"europe\"]')).toHaveText(`Europe (${withBoth})`);
+  await expect(page.locator('#start-region-list [data-region=\"europe\"]')).toHaveText(`Europe (${withoutBoth})`);
 
   await page.reload();
   await expect(page.locator('#loader')).toHaveCount(0);
-  expect((await state()).total).toBe(withBoth);
+  expect((await state()).total).toBe(withoutBoth);
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.locator('#settings-screen').getByLabel('Vatican City')).toBeChecked();
-  await expect(page.locator('#settings-screen').getByLabel('Kosovo')).toBeChecked();
+  await expect(page.locator('#settings-screen').getByLabel('Vatican City')).not.toBeChecked();
+  await expect(page.locator('#settings-screen').getByLabel('Kosovo')).not.toBeChecked();
+  // The non-European extras are still on.
+  await expect(page.locator('#settings-screen').getByLabel('Palestine')).toBeChecked();
+  await expect(page.locator('#settings-screen').getByLabel('Taiwan')).toBeChecked();
 
-  await page.locator('#settings-screen').getByLabel('Vatican City').uncheck();
-  await page.locator('#settings-screen').getByLabel('Kosovo').uncheck();
+  await page.locator('#settings-screen').getByLabel('Vatican City').check();
+  await page.locator('#settings-screen').getByLabel('Kosovo').check();
   await page.locator('#settings-screen').getByRole('radio', { name: 'Russia' }).check();
   await expect.poll(async () => (await state()).crimea).toBe('russia');
   expect(await page.evaluate(() => localStorage.getItem('terrapin.crimea'))).toBe('russia');
@@ -211,7 +217,7 @@ test('a share link applies validated extras to that visit only and never saves t
   await page.goto('/?level=easy');
   await expect(page.locator('#loader')).toHaveCount(0);
   expect((await page.evaluate(() => window.__terrapin.state())).total).toBe(EUROPE.length);
-  expect((await page.evaluate(() => window.__terrapin.state())).extras).toEqual([]);
+  expect((await page.evaluate(() => window.__terrapin.state())).extras).toEqual([...DEFAULT_EXTRAS]);
 });
 
 test('Theme System follows prefers-color-scheme live; Light and Dark persist across reloads', async ({

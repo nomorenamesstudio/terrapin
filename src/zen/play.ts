@@ -1,6 +1,6 @@
 // The Zen mode, loaded on demand: its own cork globe, paint state, progress, sound and
 // UI. Speedrun never imports this module, its textures or any of its code.
-import { activeCodes } from '../worldview';
+import { activeCodes, hostOf, mergedWith } from '../worldview';
 import type { CrimeaChoice, ExtraCode } from '../worldview';
 import { countryAt, regionWorld } from '../data/hitTest';
 import { attachControls } from '../globe/controls';
@@ -125,12 +125,12 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       const hit = countryAt(active, [view.lon, view.lat]);
       const expected = nextFlag(run);
       if (expected === null) return;
-      if (hit?.code === expected) {
+      if (hit && hostOf(hit.code, extras) === expected) {
         const pin: LonLat = [view.lon, view.lat];
         const placed = placeFlag(run, expected, pin);
         if (placed === null) return;
         run = placed;
-        globeRef.paint(expected, pin);
+        for (const c of mergedWith(expected, extras)) globeRef.paint(c, pin);
         pins.plant(expected, pin, true);
         sound?.correct(run.placed.length, run.order.length);
         persist();
@@ -153,7 +153,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
     globeRef.render();
     pins.update();
     for (const placed of run.placed) {
-      globeRef.paint(placed.code, placed.pin);
+      for (const c of mergedWith(placed.code, extras)) globeRef.paint(c, placed.pin);
       pins.plant(placed.code, placed.pin);
     }
     if (run.placed.length > 0) globeRef.finishPaint();

@@ -1,5 +1,5 @@
 // The world view: four optional extra countries and the Crimea choice. The UN members
-// are always playable; the extras are off by default. This module is pure so the same
+// are always playable; the extras are on by default, and one switched off joins its host. This module is pure so the same
 // rules feed settings, the region lists, drawing, judging, storage and share links.
 import { REGION_CODES } from './regions';
 import type { Region } from './regions';
@@ -17,7 +17,7 @@ export const EXTRA_LABEL: Record<ExtraCode, string> = {
 export type CrimeaChoice = 'ukraine' | 'russia';
 export const DEFAULT_CRIMEA: CrimeaChoice = 'ukraine';
 
-export const DEFAULT_EXTRAS: readonly ExtraCode[] = [];
+export const DEFAULT_EXTRAS: readonly ExtraCode[] = [...EXTRA_CODES];
 export const ALL_EXTRAS: readonly ExtraCode[] = [...EXTRA_CODES];
 
 const EXTRA_SET: ReadonlySet<string> = new Set(EXTRA_CODES);
@@ -66,4 +66,17 @@ export function parseCrimeaChoice(value: unknown): CrimeaChoice {
 export function activeCodes(region: Region, extras: readonly string[]): string[] {
   const on = new Set(parseExtras(extras.join(',')));
   return REGION_CODES[region].filter((code) => !EXTRA_SET.has(code) || on.has(code as ExtraCode));
+}
+
+/** Where a switched-off extra goes: it is drawn, judged and painted as this country. */
+export const EXTRA_HOST: Record<ExtraCode, string> = { VA: 'IT', PS: 'IL', XK: 'RS', TW: 'CN' };
+
+/** The code a hit counts as: an extra that is off counts as its host. */
+export function hostOf(code: string, extras: readonly string[]): string {
+  return EXTRA_SET.has(code) && !extras.includes(code) ? EXTRA_HOST[code as ExtraCode] : code;
+}
+
+/** A country with the switched-off extras that joined it, so they paint together. */
+export function mergedWith(code: string, extras: readonly string[]): string[] {
+  return [code, ...EXTRA_CODES.filter((x) => EXTRA_HOST[x] === code && !extras.includes(x))];
 }

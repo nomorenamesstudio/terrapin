@@ -147,7 +147,7 @@
         try {
           const fromLink = new URLSearchParams(location.search).get('extras');
           const saved = localStorage.getItem('terrapin.extras');
-          extras = (fromLink !== null ? fromLink : saved || '').toLowerCase().split(',');
+          extras = (fromLink !== null ? fromLink : saved === null ? 'va,ps,xk,tw' : saved).toLowerCase().split(',');
         } catch {
           extras = [];
         }

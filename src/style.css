@@ -316,7 +316,8 @@ a:focus-visible {
 
 /* ---- leave confirmation ---- */
 
-#leave-dialog {
+#leave-dialog,
+#share-dialog {
   width: min(320px, calc(100vw - 48px));
   padding: 0;
   border: 1.5px solid var(--c-rule);
@@ -326,11 +327,13 @@ a:focus-visible {
   font-family: var(--font-body);
 }
 
-#leave-dialog::backdrop {
+#leave-dialog::backdrop,
+#share-dialog::backdrop {
   background: var(--c-veil);
 }
 
-#leave-dialog .leave-panel {
+#leave-dialog .leave-panel,
+#share-dialog .share-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -338,7 +341,8 @@ a:focus-visible {
   text-align: center;
 }
 
-#leave-dialog h2 {
+#leave-dialog h2,
+#share-dialog h2 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
@@ -355,9 +359,49 @@ a:focus-visible {
 }
 
 #leave-dialog .go,
-#leave-dialog .quiet {
+#leave-dialog .quiet,
+#share-dialog .go,
+#share-dialog .quiet {
   width: 100%;
   margin: 0;
+}
+
+#share-dialog .share-panel {
+  gap: 12px;
+  padding-top: 22px;
+}
+
+#share-dialog h2 {
+  font-size: 24px;
+}
+
+/* The card is 1080x1350 (4:5); the preview keeps that shape. */
+.share-preview {
+  width: 176px;
+  aspect-ratio: 4 / 5;
+  margin: 0 auto 4px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--c-rule);
+}
+
+.share-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.2s;
+}
+
+.share-preview img.pending {
+  opacity: 0.35;
+}
+
+.share-preview img:not([src]) {
+  visibility: hidden;
+}
+
+#share-dialog .go:disabled {
+  opacity: 0.6;
 }
 
 /* ---- pins ---- */

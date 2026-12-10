@@ -158,7 +158,8 @@ test('Leave discards a started run: no best or history, cleared globe, start vie
   expect(await page.evaluate(() => window.__terrapin.view())).toEqual(REGION_START.europe);
 
   const stored = await page.evaluate(() => {
-    const raw = localStorage.getItem('terrapin.stats.none');
+    // The all-four-extras set (now the default) uses the legacy unsuffixed stats key.
+    const raw = localStorage.getItem('terrapin.stats');
     return {
       stats: raw ? (JSON.parse(raw) as Record<string, unknown>) : null,
       best: localStorage.getItem('terrapin.best.easy'),
@@ -192,7 +193,7 @@ test('Leave during the count-in cancels it, so no run starts later', async ({ pa
   await expect(page.locator('#hud')).toBeHidden();
   await expect(page.locator('#start-screen')).toBeVisible();
   expect(await page.evaluate(() => window.__terrapin.state().index)).toBe(-1);
-  const stats = await page.evaluate(() => localStorage.getItem('terrapin.stats.none'));
+  const stats = await page.evaluate(() => localStorage.getItem('terrapin.stats'));
   expect(stats).toBeNull(); // the count-in never started a run
 });
 

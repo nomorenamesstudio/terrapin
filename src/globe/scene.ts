@@ -13,6 +13,7 @@ import { facetLevelForZoom } from './facets';
 import { oceanGeometry, buildCountryMesh, lonLatToVec } from './mesh';
 import { landGroups } from './land';
 import { MICROSTATES } from '../types';
+import type { CardLook } from '../ui/share';
 import { applyPlayable } from './prepare';
 import { regionWorld } from '../data/hitTest';
 import type { CorkGlobe } from './cork-globe';
@@ -81,6 +82,7 @@ export function createAtlasGlobe(
     width: number,
     height: number,
     view: View,
+    look?: CardLook,
   ): {
     canvas: HTMLCanvasElement;
     project(p: LonLat): { x: number; y: number; visible: boolean };
@@ -510,7 +512,7 @@ export function createAtlasGlobe(
     project(p: LonLat): { x: number; y: number; visible: boolean } {
       return projectWith(camera, canvas.clientWidth, canvas.clientHeight, p);
     },
-    renderCard(width: number, height: number, v: View) {
+    renderCard(width: number, height: number, v: View, look: CardLook = { theme: 'dark', style: 'atlas' }) {
       if (!cardRenderer) {
         cardRenderer = new THREE.WebGLRenderer({
           canvas: cardCanvas,
@@ -522,11 +524,11 @@ export function createAtlasGlobe(
       cardRenderer.setSize(width, height, false);
       cardCamera.aspect = width / height;
       placeCamera(cardCamera, v);
-      // The share card is always the dark Atlas poster, whatever the player chose.
+      // The share card uses the player's card look (default dark Atlas), whatever is on screen.
       const previousStyle = globeStyle;
       const previousTheme = theme;
-      globeStyle = 'atlas';
-      theme = 'dark';
+      globeStyle = look.style;
+      theme = look.theme;
       applyAppearance();
       // The border band is a whole-scene choice; switch it for this one offscreen
       // frame and put it back before yielding, so the live view never changes.
@@ -906,6 +908,7 @@ export function createGlobe(
     width: number,
     height: number,
     view: View,
+    look?: CardLook,
   ): {
     canvas: HTMLCanvasElement;
     project(p: LonLat): { x: number; y: number; visible: boolean };
@@ -1093,9 +1096,9 @@ export function createGlobe(
     project(p: LonLat): { x: number; y: number; visible: boolean } {
       return (cork ?? atlas).project(p);
     },
-    renderCard(width: number, height: number, v: View) {
-      // The poster is always Atlas and dark, whichever style is on screen.
-      return atlas.renderCard(width, height, v);
+    renderCard(width: number, height: number, v: View, look?: CardLook) {
+      // The poster is drawn by the Atlas renderer in the card's look, whatever is on screen.
+      return atlas.renderCard(width, height, v, look);
     },
     onReset(cb: () => void): void {
       resetCallbacks.push(cb);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { activeWorld, countryAt, regionWorld } from '../src/data/hitTest';
 import { buildCountryMesh } from '../src/globe/mesh';
 import { REGION_CODES, REGION_SET } from '../src/regions';
-import { ALL_EXTRAS, DEFAULT_EXTRAS, activeCodes } from '../src/worldview';
+import { ALL_EXTRAS, activeCodes } from '../src/worldview';
 import type { Country, WorldData } from '../src/types';
 
 // The game data is the built file, not source code: this fails until `npm run data` has run.
@@ -220,7 +220,7 @@ describe('world view shapes', () => {
     );
   const europeNone = regionWorld(
     world,
-    new Set(activeCodes('europe', DEFAULT_EXTRAS)),
+    new Set(activeCodes('europe', [])),
     true,
   );
   const europeAll = regionWorld(world, new Set(activeCodes('europe', ALL_EXTRAS)), true);

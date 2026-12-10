@@ -15,7 +15,9 @@ import {
   loadCrimeaChoice,
   loadExtras,
   loadGlobeStyle,
+  loadCardLook,
   loadHints,
+  saveCardLook,
   loadReticle,
   saveReticle,
   loadModeChoice,
@@ -34,7 +36,14 @@ import type { ZenSession } from './zen/play';
 import type { Country, Level, View } from './types';
 import { REGION_LABEL, REGION_START } from './regions';
 import type { Region } from './regions';
-import { activeCodes, extrasParam, type CrimeaChoice, type ExtraCode } from './worldview';
+import {
+  activeCodes,
+  extrasParam,
+  hostOf,
+  mergedWith,
+  type CrimeaChoice,
+  type ExtraCode,
+} from './worldview';
 import { createHud } from './ui/hud';
 import { loadZenProgress } from './zen/progress';
 import { createEndScreen, createStartScreen } from './ui/screens';
@@ -72,6 +81,7 @@ async function main(): Promise<void> {
   let extras: ExtraCode[] = params.extras ?? loadExtras();
   let crimea: CrimeaChoice = loadCrimeaChoice();
   let rules = RULES[level];
+  let cardLook = loadCardLook();
   let hintsOn = loadHints();
   let hintCode: string | null = null;
   let flagShownAt = 0;
@@ -108,7 +118,8 @@ async function main(): Promise<void> {
   );
   const applyPlay = (): void => {
     active = regionWorld(data, new Set(codes), rules.enlargeMicrostates, crimea);
-    globe.setPlayable(new Set(codes));
+    // a switched-off extra is drawn as part of its host, not as grey land
+    globe.setPlayable(new Set(codes.flatMap((c) => mergedWith(c, extras))));
   };
   const applyLevel = (): void => {
     globe.setMicrostatesEnlarged(rules.enlargeMicrostates);
@@ -288,6 +299,12 @@ async function main(): Promise<void> {
     },
     shareFile: () => shareFile,
     prepareShare: () => sharePending,
+    look: () => cardLook,
+    onLook: (next) => {
+      cardLook = next;
+      saveCardLook(next);
+      prepareShareCard();
+    },
     shareText: () => {
       if (!lastStats) return 'Terrapin';
       const label =
@@ -314,7 +331,7 @@ async function main(): Promise<void> {
   const stopHint = (): void => {
     clearTimeout(hintTimer);
     clearInterval(blinkTimer);
-    if (blinkOn && hintCode) globe.clearFill(hintCode);
+    if (blinkOn && hintCode) for (const c of mergedWith(hintCode, extras)) globe.clearFill(c);
     blinkOn = false;
   };
   const armHint = (code: string | null, delay: number): void => {
@@ -324,8 +341,10 @@ async function main(): Promise<void> {
     hintTimer = setTimeout(() => {
       blinkTimer = setInterval(() => {
         blinkOn = !blinkOn;
-        if (blinkOn) globe.fillCountry(code);
-        else globe.clearFill(code);
+        for (const c of mergedWith(code, extras)) {
+          if (blinkOn) globe.fillCountry(c);
+          else globe.clearFill(c);
+        }
         requestRender();
       }, 600);
     }, delay);
@@ -650,6 +669,7 @@ async function main(): Promise<void> {
       total: stats.total,
       misses: stats.misses,
       seed: replay.seed,
+      look: cardLook,
     })
       .then((blob) => new File([blob], 'terrapin.png', { type: 'image/png' }))
       .catch(() => null)
@@ -705,7 +725,7 @@ async function main(): Promise<void> {
       const view = viewAt(replay, at);
       if (hit !== null && hit === lastOrder[playbackIndex]) {
         playbackIndex += 1;
-        globe.fillCountry(hit);
+        for (const c of mergedWith(hit, extras)) globe.fillCountry(c);
         pins.plant(hit, [view.lon, view.lat]);
         hud.setCount(playbackIndex, TOTAL);
         showFlag(playbackIndex < TOTAL ? lastOrder[playbackIndex] : null);
@@ -742,7 +762,7 @@ async function main(): Promise<void> {
     if (!replay || !stats) return;
     globe.reset();
     for (const mark of correctMarks(replay, lastOrder)) {
-      globe.fillCountry(mark.code);
+      for (const c of mergedWith(mark.code, extras)) globe.fillCountry(c);
       pins.plant(mark.code, mark.at);
     }
     globe.setView(viewAt(replay, replayDurationMs(replay)));
@@ -758,7 +778,7 @@ async function main(): Promise<void> {
     const view = globe.getView();
     recorder.view(now - run.startedAt, view);
     const hit = countryAt(active, [view.lon, view.lat]);
-    const hitCode = hit?.code ?? null;
+    const hitCode = hit ? hostOf(hit.code, extras) : null;
     const { state, correct } = commit(run, hitCode, rules, now);
     run = state;
     recorder.commit(now - run.startedAt, hitCode);
@@ -766,8 +786,10 @@ async function main(): Promise<void> {
       const code = run.order[run.index - 1];
       stopHint(); // before the permanent fill
       pins.plant(code, [view.lon, view.lat]);
-      if (practiceRun) globe.paint(code, [view.lon, view.lat]);
-      else globe.fillCountry(code);
+      for (const c of mergedWith(code, extras)) {
+        if (practiceRun) globe.paint(c, [view.lon, view.lat]);
+        else globe.fillCountry(c);
+      }
       if (run.finishedMs !== null) {
         if (practiceRun) finishPractice();
         else finish();
@@ -777,7 +799,7 @@ async function main(): Promise<void> {
       }
     } else {
       pins.bounce();
-      hud.flash(`Miss: ${hit ? hit.name : 'ocean'}${practiceRun ? '' : ' (+2 s)'}`);
+      hud.flash(`Miss: ${hitCode ? (names.get(hitCode) ?? hitCode) : 'ocean'}${practiceRun ? '' : ' (+2 s)'}`);
     }
     requestRender();
   };

@@ -51,9 +51,9 @@ Europe is the default and your choice is remembered. Countries outside the chose
 
 ### World view
 
-Settings has a **World view** part. The playable list is the 193 UN members by default. Vatican City, Palestine, Kosovo and Taiwan are optional checkboxes, all off by default. Crimea is a choice of Ukraine (default) or Russia. Changing either applies straight away.
+Settings has a **World view** part. The playable list is the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan, which are checkboxes, all on by default. Crimea is a choice of Ukraine (default) or Russia. Changing either applies straight away.
 
-An unchecked extra is grey land with no flag, is not counted, and a commit there is a miss. It is not merged into a neighbour. Crimea's fill, borders and hit test change together, so what is drawn is always what is judged.
+An unchecked extra has no flag and counts as part of another country: Vatican City as Italy, Palestine as Israel, Kosovo as Serbia, Taiwan as China. It is drawn and painted with that country; the border line between them still shows. Crimea's fill, borders and hit test change together, so what is drawn is always what is judged.
 
 Best times and statistics are kept separately for each set of extras. The old stored bests were set with all four extras on and stay under that set.
 
@@ -111,7 +111,7 @@ Country shapes, borders and coastlines come from **Natural Earth 5.1.2**. The bu
 
 Detail is picked per country: 10m near Europe and for countries under 30,000 km², 50m for the large ones. Antarctica is dropped.
 
-The playable list is the **193 UN members by default**. Vatican City, Palestine, Kosovo and Taiwan are optional in Settings, so the full list can reach **197**. No other territory gets a flag; those land masses are drawn grey. An unchecked extra is grey with no flag and a commit there is a miss, not a hit for its neighbour. A country’s whole geometry counts, overseas parts included: French Guiana is France, Hawaii is the US. Drawing and hit testing use the same polygons, so the shape on screen is the shape that counts.
+The playable list is **197 by default**: the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan, each of which can be switched off in Settings. No other territory gets a flag; those land masses are drawn grey. An unchecked extra counts as the country it joins (see World view). A country’s whole geometry counts, overseas parts included: French Guiana is France, Hawaii is the US. Drawing and hit testing use the same polygons, so the shape on screen is the shape that counts.
 
 Small states are enlarged on Easy and Medium and true size on Hard. The build grows their main islands toward 30 km across. The enlarged shape is drawn above its neighbours and is what the hit test judges, so it wins where they overlap.
 

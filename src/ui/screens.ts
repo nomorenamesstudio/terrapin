@@ -7,7 +7,7 @@ import type { Level } from '../types';
 import type { ModeChoice, ZenLevel } from '../settings';
 import { icon } from './icons';
 import { REGION_ICON } from './region-icons';
-import { downloadBlob } from './share';
+import { downloadBlob, type CardLook } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
 const LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -259,6 +259,8 @@ export function createEndScreen(opts: {
   shareFile(): File | null;
   prepareShare(): Promise<File | null>;
   shareText(): string;
+  look(): CardLook;
+  onLook(look: CardLook): void;
 }): {
   show(stats: {
     level: Level;
@@ -285,15 +287,79 @@ export function createEndScreen(opts: {
       <div id="end-splits"></div>
       <button id="btn-end-restart" class="go" type="button">${icon('again')}<span>Play again</span></button>
       <button id="btn-end-replay" class="quiet" type="button">${icon('replay')}<span>Watch replay</span></button>
-      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
+      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span>Share</span></button>
       <button id="btn-end-menu" class="quiet" type="button">${icon('back')}<span>Back to menu</span></button>
     </div>`;
   app.append(el);
 
+  // The share card: choose its look, see it, then share. Native <dialog> gives the top
+  // layer, focus trap and Escape-to-close, outside #app so no globe input reaches it.
+  const dialog = document.createElement('dialog');
+  dialog.id = 'share-dialog';
+  dialog.setAttribute('aria-labelledby', 'share-title');
+  dialog.innerHTML = `
+    <div class="share-panel">
+      <h2 id="share-title">Share card</h2>
+      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /></div>
+      <div id="share-theme" class="choices" role="group" aria-label="Card theme">
+        <button type="button" data-theme="dark">${icon('dark')}<span>Dark</span></button>
+        <button type="button" data-theme="light">${icon('light')}<span>Light</span></button>
+      </div>
+      <div id="share-style" class="choices" role="group" aria-label="Card globe">
+        <button type="button" data-style="atlas">${icon('atlas')}<span>Atlas</span></button>
+        <button type="button" data-style="lowpoly">${icon('lowpoly')}<span>Low-poly</span></button>
+      </div>
+      <button id="btn-share-go" class="go" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
+      <button id="btn-share-close" class="quiet" type="button">Close</button>
+    </div>`;
+  document.body.append(dialog);
+  const preview = dialog.querySelector<HTMLImageElement>('#share-preview')!;
+  const goBtn = dialog.querySelector<HTMLButtonElement>('#btn-share-go')!;
+  let previewUrl = '';
+  const paintLook = (): void => {
+    const look = opts.look();
+    for (const b of dialog.querySelectorAll<HTMLElement>('[data-theme]'))
+      b.setAttribute('aria-pressed', String(b.dataset.theme === look.theme));
+    for (const b of dialog.querySelectorAll<HTMLElement>('[data-style]'))
+      b.setAttribute('aria-pressed', String(b.dataset.style === look.style));
+  };
+  // The preview follows the card being built; Share waits for it (iOS needs the file
+  // ready inside the tap).
+  const refreshPreview = (): void => {
+    goBtn.disabled = true;
+    preview.classList.add('pending');
+    void opts.prepareShare().then((file) => {
+      if (!file || file !== opts.shareFile()) return; // a newer card is on its way
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      preview.src = previewUrl;
+      preview.classList.remove('pending');
+      goBtn.disabled = false;
+    });
+  };
+  const choose = (patch: Partial<CardLook>): void => {
+    opts.onLook({ ...opts.look(), ...patch });
+    paintLook();
+    shareLabel.textContent = 'Share';
+    refreshPreview();
+  };
+  dialog.querySelector('#share-theme')!.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-theme]');
+    if (b) choose({ theme: b.dataset.theme as CardLook['theme'] });
+  });
+  dialog.querySelector('#share-style')!.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-style]');
+    if (b) choose({ style: b.dataset.style as CardLook['style'] });
+  });
+  dialog.querySelector('#btn-share-close')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
   const timeEl = el.querySelector<HTMLElement>('#end-time')!;
   const summary = el.querySelector<HTMLElement>('#end-summary')!;
   const splits = el.querySelector<HTMLElement>('#end-splits')!;
-  const shareLabel = el.querySelector<HTMLElement>('#share-label')!;
+  const shareLabel = dialog.querySelector<HTMLElement>('#share-label')!;
   const playAgain = el.querySelector<HTMLButtonElement>('#btn-end-restart')!;
   const replay = el.querySelector<HTMLButtonElement>('#btn-end-replay')!;
   const share = el.querySelector<HTMLButtonElement>('#btn-end-share')!;
@@ -320,6 +386,13 @@ export function createEndScreen(opts: {
   };
 
   share.addEventListener('click', () => {
+    shareLabel.textContent = 'Share';
+    paintLook();
+    refreshPreview();
+    dialog.showModal();
+  });
+
+  goBtn.addEventListener('click', () => {
     if (sharing) return;
     const url = opts.shareUrl();
     const file = opts.shareFile();
@@ -375,6 +448,7 @@ export function createEndScreen(opts: {
       el.hidden = false;
     },
     hide(): void {
+      if (dialog.open) dialog.close();
       el.hidden = true;
     },
   };

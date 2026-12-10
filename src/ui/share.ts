@@ -33,9 +33,29 @@ export const INSET = {
   zoom: 1.1, // the globe fills most of the circle, so it reads as a little planet
   cloth: 28, // planted flag cloth height inside an inset
 } as const;
-const CREAM = '#f6ead0';
-const YELLOW = '#ffb020';
-const SPACE = '#02040a';
+/** The player's card choice: theme and globe style. */
+export type CardLook = { theme: 'dark' | 'light'; style: 'atlas' | 'lowpoly' };
+export const DEFAULT_LOOK: CardLook = { theme: 'dark', style: 'atlas' };
+
+type Palette = { bg: string; clear: string; text: string; accent: string; pill: string; line: string };
+const PALETTE: Record<CardLook['theme'], Palette> = {
+  dark: {
+    bg: '#02040a',
+    clear: 'rgba(2, 4, 10, 0)',
+    text: '#f6ead0',
+    accent: '#ffb020',
+    pill: 'rgba(2, 4, 10, 0.74)',
+    line: 'rgba(246, 234, 208, 0.22)',
+  },
+  light: {
+    bg: '#dcecf3',
+    clear: 'rgba(220, 236, 243, 0)',
+    text: '#241708',
+    accent: '#8a4b00',
+    pill: 'rgba(246, 234, 208, 0.88)',
+    line: 'rgba(36, 23, 8, 0.22)',
+  },
+};
 const CLOTH_PX = 34; // planted flag cloth height on the card
 const LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -136,6 +156,7 @@ type CardGlobe = {
     width: number,
     height: number,
     view: View,
+    look?: CardLook,
   ): {
     canvas: HTMLCanvasElement;
     project(p: LonLat): { x: number; y: number; visible: boolean };
@@ -177,7 +198,10 @@ export async function buildCard(opts: {
   total: number;
   misses: number;
   seed: string;
+  look?: CardLook;
 }): Promise<Blob> {
+  const look = opts.look ?? DEFAULT_LOOK;
+  const p = PALETTE[look.theme];
   // The card is rasterised after fonts are ready so Fraunces and Figtree are real.
   await document.fonts.ready;
   await Promise.all([
@@ -190,22 +214,23 @@ export async function buildCard(opts: {
   card.width = CARD.width;
   card.height = CARD.height;
   const x = card.getContext('2d')!;
-  x.fillStyle = SPACE;
+  x.fillStyle = p.bg;
   x.fillRect(0, 0, card.width, card.height);
 
   if (worldCardMode(opts.region) === 'flat' && opts.countries?.length) {
-    await drawFlatWorld(x, opts);
+    await drawFlatWorld(x, opts, p);
   } else {
     const { canvas: globeCanvas, project } = opts.globe.renderCard(
       CARD.width,
       CARD.globeHeight,
       REGION_CARD[opts.region],
+      look,
     );
     x.drawImage(globeCanvas, 0, 0, CARD.width, CARD.globeHeight);
     // Fade the globe's lower edge into the flat space band so the image has no hard cut.
     const fade = x.createLinearGradient(0, CARD.globeHeight - 130, 0, CARD.globeHeight);
-    fade.addColorStop(0, 'rgba(2, 4, 10, 0)');
-    fade.addColorStop(1, SPACE);
+    fade.addColorStop(0, p.clear);
+    fade.addColorStop(1, p.bg);
     x.fillStyle = fade;
     x.fillRect(0, CARD.globeHeight - 130, CARD.width, 130);
 
@@ -221,7 +246,7 @@ export async function buildCard(opts: {
 
     // Far-away flags get their own little planet, drawn first so a European flag can
     // never be covered by an inset.
-    drawInsets(x, opts.globe, outside, opts.name);
+    drawInsets(x, opts.globe, outside, opts.name, look, p);
     for (const pin of inside) {
       const h = PIN.height * scale;
       const w = h * (pin.img.naturalWidth / pin.img.naturalHeight);
@@ -229,7 +254,7 @@ export async function buildCard(opts: {
     }
   }
 
-  drawCardText(x, opts);
+  drawCardText(x, opts, p);
 
   return new Promise<Blob>((resolve, reject) => {
     card.toBlob(
@@ -239,8 +264,8 @@ export async function buildCard(opts: {
   });
 }
 
-function drawCardText(x: CanvasRenderingContext2D, opts: CardText): void {
-  x.fillStyle = CREAM;
+function drawCardText(x: CanvasRenderingContext2D, opts: CardText, p: Palette): void {
+  x.fillStyle = p.text;
   x.textBaseline = 'alphabetic';
   x.textAlign = 'left';
   x.font = '800 64px Fraunces';
@@ -250,10 +275,10 @@ function drawCardText(x: CanvasRenderingContext2D, opts: CardText): void {
 
   const level = `${REGION_LABEL[opts.region]} \u00b7 ${LABEL[opts.level]} \u00b7 ${opts.total} flags`;
   x.font = '800 36px Figtree';
-  x.fillStyle = YELLOW;
+  x.fillStyle = p.accent;
   x.fillText(level, 64, 1265);
   x.font = '500 36px Figtree';
-  x.fillStyle = CREAM;
+  x.fillStyle = p.text;
   const misses = `${opts.misses} ${opts.misses === 1 ? 'miss' : 'misses'}`;
   x.fillText(`\u00b7 ${misses}`, 64 + x.measureText(level).width + 16, 1265);
 
@@ -272,6 +297,7 @@ async function drawFlatWorld(
     pinImage(code: string): Promise<string>;
     countries?: Country[];
   },
+  p: Palette,
 ): Promise<void> {
   const [ocean, land] = await Promise.all([
     image(new URL('textures/ocean.jpg', document.baseURI).href),
@@ -312,7 +338,7 @@ async function drawFlatWorld(
   for (const { path } of shapes) x.stroke(path);
   x.restore();
 
-  x.strokeStyle = 'rgba(246, 234, 208, 0.22)';
+  x.strokeStyle = p.line;
   x.lineWidth = 1;
   x.strokeRect(WORLD_MAP.x + 0.5, WORLD_MAP.y + 0.5, WORLD_MAP.width - 1, WORLD_MAP.height - 1);
 
@@ -326,7 +352,7 @@ async function drawFlatWorld(
   for (const { mark, img } of pins) {
     const anchor = flatProject(mark.at);
     if (Math.hypot(anchor.x - mark.x, anchor.y - mark.y) > 4) {
-      x.strokeStyle = 'rgba(246, 234, 208, 0.22)';
+      x.strokeStyle = p.line;
       x.lineWidth = 0.8;
       x.beginPath();
       x.moveTo(anchor.x, anchor.y);
@@ -343,6 +369,8 @@ function drawInsets(
   globe: CardGlobe,
   pins: { mark: { code: string; at: LonLat }; img: HTMLImageElement }[],
   name: (code: string) => string,
+  look: CardLook,
+  p: Palette,
 ): void {
   if (pins.length === 0) return;
   const slots = insetCentres(pins.length);
@@ -355,7 +383,7 @@ function drawInsets(
       lon: pin.mark.at[0],
       lat: pin.mark.at[1],
       zoom: INSET.zoom,
-    });
+    }, look);
     x.save();
     x.beginPath();
     x.arc(slot.x, slot.y, r, 0, Math.PI * 2);
@@ -365,12 +393,12 @@ function drawInsets(
 
     // A yellow ring and a cream hairline: a small keepsake, not a map annotation.
     x.lineWidth = 5;
-    x.strokeStyle = YELLOW;
+    x.strokeStyle = p.accent;
     x.beginPath();
     x.arc(slot.x, slot.y, r - 2.5, 0, Math.PI * 2);
     x.stroke();
     x.lineWidth = 1.5;
-    x.strokeStyle = CREAM;
+    x.strokeStyle = p.text;
     x.beginPath();
     x.arc(slot.x, slot.y, r - 6, 0, Math.PI * 2);
     x.stroke();
@@ -384,17 +412,17 @@ function drawInsets(
     const textW = Math.min(x.measureText(label).width, INSET.diameter - 32);
     const pillH = 30;
     const pillTop = slot.y + 16;
-    x.fillStyle = 'rgba(2, 4, 10, 0.74)';
+    x.fillStyle = p.pill;
     x.beginPath();
     x.roundRect(slot.x - textW / 2 - 10, pillTop, textW + 20, pillH, pillH / 2);
     x.fill();
-    x.fillStyle = CREAM;
+    x.fillStyle = p.text;
     x.fillText(label, slot.x, pillTop + 21, INSET.diameter - 28);
   });
   if (pins.length > INSET.max) {
     x.textAlign = 'center';
     x.font = '800 30px Figtree';
-    x.fillStyle = YELLOW;
+    x.fillStyle = p.accent;
     x.fillText(`+${pins.length - INSET.max} more`, CARD.width / 2, CARD.globeHeight + 34);
   }
   x.textAlign = 'left';
