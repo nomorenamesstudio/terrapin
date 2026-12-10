@@ -1154,6 +1154,13 @@ a:focus-visible {
   margin-top: 8px;
 }
 
+/* Five region names share one row; the longest must stay on one line on a phone. */
+.stats-regions button {
+  padding: 0 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .stats-trend {
   margin: 16px 0 0;
   font-size: 15px;
@@ -1194,11 +1201,21 @@ a:focus-visible {
   fill: var(--c-accent-ink);
 }
 
-.stats-empty {
-  margin: 8px 0 0;
-  color: var(--c-muted);
-  font-size: 14px;
-  line-height: 1.4;
+.stats-svg .stats-empty-line {
+  stroke: var(--c-rule);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 6;
+}
+
+.stats-svg .stats-empty-message {
+  fill: var(--c-cream);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stats-svg .stats-empty-hint {
+  fill: var(--c-muted);
+  font-size: 11px;
 }
 
 #stats-screen .quiet,

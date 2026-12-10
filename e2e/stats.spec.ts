@@ -106,7 +106,9 @@ test('the chart button is top left; statistics opens as its own screen, is axe c
   await expect(page.locator('#stats-started')).toHaveText('0');
   await expect(page.locator('#stats-finished')).toHaveText('0');
   await expect(page.locator('#stats-misses')).toHaveText('0');
-  await expect(page.locator('#stats-trend')).toContainText('No finished runs');
+  await expect(page.locator('#stats-chart')).toContainText('No Easy runs in Europe yet');
+  await expect(page.locator('#stats-chart')).toContainText('Finish a Timed run');
+  await expect(page.locator('#stats-chart svg polyline')).toHaveCount(0);
   await expect(page.locator('#start-screen')).toHaveAttribute('inert', '');
   await expect(screen.getByRole('button', { name: /Back/ })).toBeFocused();
   await noAxeViolations(page);
@@ -208,7 +210,7 @@ test('with data: totals, bests per region and level, a hand-drawn graph with a t
   // Another region and level has its own empty graph.
   await page.locator('#stats-region').getByRole('button', { name: 'Africa', exact: true }).click();
   await page.locator('#stats-level').getByRole('button', { name: 'Hard', exact: true }).click();
-  await expect(page.locator('#stats-trend')).toContainText('No finished runs');
+  await expect(page.locator('#stats-chart')).toContainText('No Hard runs in Africa yet');
   await expect(page.locator('#stats-chart svg polyline')).toHaveCount(0);
   await expect(page.locator('#stats-table tbody tr')).toHaveCount(0);
 
