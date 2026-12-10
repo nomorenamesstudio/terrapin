@@ -2,7 +2,8 @@ import { countryAt, regionWorld } from './data/hitTest';
 import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
-import { RULES, parseParams } from './game/rules';
+import { PRACTICE_RULES, RULES, parseParams } from './game/rules';
+import { createLabels } from './globe/labels';
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
@@ -62,6 +63,7 @@ async function main(): Promise<void> {
   let extras: ExtraCode[] = params.extras ?? loadExtras();
   let crimea: CrimeaChoice = loadCrimeaChoice();
   let rules = RULES[level];
+  let practiceRun = false; // Practice: names on the map, no clock, nothing saved
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
 
@@ -105,6 +107,11 @@ async function main(): Promise<void> {
   const names = new Map<string, string>(data.countries.map((c) => [c.code, c.name]));
 
   const pins = createPins(globe);
+  const labels = createLabels(globe);
+  const overlay = (): void => {
+    pins.update();
+    labels.update();
+  };
   const hud = createHud({
     onBack: () => {
       if (playing) leave();
@@ -281,7 +288,7 @@ async function main(): Promise<void> {
   let playbackPenalty = 0;
 
   const showFlag = (code: string | null): void => {
-    pins.setCurrent(code, rules.showPieceName && code ? names.get(code) : undefined);
+    pins.setCurrent(code, (rules.showPieceName || practiceRun) && code ? names.get(code) : undefined);
   };
 
   // At most one render per animation frame, however many input events arrive.
@@ -291,7 +298,7 @@ async function main(): Promise<void> {
     frame = requestAnimationFrame(() => {
       frame = 0;
       globe.render();
-      pins.update();
+      overlay();
     });
   };
 
@@ -331,6 +338,11 @@ async function main(): Promise<void> {
     haltPlayback(); // a new run never inherits the replay's frame callback
     if (started > 0) seed = randomSeed(); // every new run shuffles a new order
     started += 1;
+    practiceRun = mode === 'practice';
+    rules = practiceRun ? PRACTICE_RULES : RULES[level];
+    applyLevel();
+    hud.setPractice(practiceRun);
+    labels.set(practiceRun ? active.countries.filter((c) => c.playable) : null);
     writeUrl();
     startScreen.hide();
     endScreen.hide();
@@ -354,7 +366,7 @@ async function main(): Promise<void> {
 
   function go(): void {
     run = startRun(codes, seed, performance.now());
-    recordRunStarted(extras);
+    if (!practiceRun) recordRunStarted(extras);
     recorder = createRecorder();
     recorder.view(0, globe.getView()); // playback starts exactly where the run did
     showFlag(run.order[run.index]);
@@ -387,6 +399,13 @@ async function main(): Promise<void> {
     haltPlayback();
     run = null;
     recorder = createRecorder();
+    if (practiceRun) {
+      practiceRun = false;
+      rules = RULES[level];
+      applyLevel();
+      hud.setPractice(false);
+      labels.set(null);
+    }
     hud.hide();
     hud.setCountdown('');
     hud.setPlayback(false);
@@ -401,7 +420,7 @@ async function main(): Promise<void> {
     globe.setStartView(REGION_START[region]);
     globe.reset(); // clears fills, planted flags and restores the start view
     globe.render();
-    pins.update();
+    overlay();
     startScreen.refresh();
     startScreen.show();
     document.querySelector<HTMLElement>('#btn-start')?.focus();
@@ -507,6 +526,15 @@ async function main(): Promise<void> {
     history.replaceState(null, '', `?${query}`);
   }
 
+  // Practice ends quietly: no time, no best, no stats, no share card.
+  function finishPractice(): void {
+    clearInterval(timer);
+    hud.setCount(TOTAL, TOTAL);
+    showFlag(null);
+    hud.flash(`All ${TOTAL} flags placed`);
+    countTimer = setTimeout(leave, 1800);
+  }
+
   function finish(): void {
     clearInterval(timer);
     tick();
@@ -587,7 +615,7 @@ async function main(): Promise<void> {
     hud.setCount(0, TOTAL);
     hud.setCountdown('');
     showFlag(lastOrder[0] ?? null);
-    pins.update();
+    overlay();
     globe.render();
     playbackFrame = requestAnimationFrame(playbackStep);
   }
@@ -624,7 +652,7 @@ async function main(): Promise<void> {
       return;
     }
     globe.render();
-    pins.update();
+    overlay();
     playbackFrame = requestAnimationFrame(playbackStep);
   }
 
@@ -647,7 +675,7 @@ async function main(): Promise<void> {
     }
     globe.setView(viewAt(replay, replayDurationMs(replay)));
     globe.render();
-    pins.update();
+    overlay();
     endScreen.show(stats);
   }
 
@@ -667,14 +695,15 @@ async function main(): Promise<void> {
       pins.plant(code, [view.lon, view.lat]);
       globe.fillCountry(code);
       if (run.finishedMs !== null) {
-        finish();
+        if (practiceRun) finishPractice();
+        else finish();
       } else {
         showFlag(run.order[run.index]);
         hud.setCount(run.index, TOTAL);
       }
     } else {
       pins.bounce();
-      hud.flash(hit ? `Miss: ${hit.name} (+2 s)` : 'Miss: ocean (+2 s)');
+      hud.flash(`Miss: ${hit ? hit.name : 'ocean'}${practiceRun ? '' : ' (+2 s)'}`);
     }
     requestRender();
   };
@@ -769,7 +798,7 @@ async function main(): Promise<void> {
     startScreen.notice('Cork could not load. Atlas is showing.');
   }
   globe.render();
-  pins.update();
+  overlay();
   document.querySelector('#loader')?.remove();
 }
 

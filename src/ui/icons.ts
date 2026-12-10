@@ -15,6 +15,10 @@ import dark from '@phosphor-icons/core/assets/bold/moon-bold.svg?raw';
 import atlas from '@phosphor-icons/core/assets/bold/globe-bold.svg?raw';
 import lowpoly from '@phosphor-icons/core/assets/bold/polygon-bold.svg?raw';
 import grains from '@phosphor-icons/core/assets/bold/grains-bold.svg?raw';
+import timer from '@phosphor-icons/core/assets/bold/timer-bold.svg?raw';
+import practice from '@phosphor-icons/core/assets/bold/graduation-cap-bold.svg?raw';
+import zen from '@phosphor-icons/core/assets/bold/leaf-bold.svg?raw';
+import region from '@phosphor-icons/core/assets/bold/caret-down-bold.svg?raw';
 import stats from '@phosphor-icons/core/assets/bold/chart-line-up-bold.svg?raw';
 
 export type IconName =
@@ -34,6 +38,10 @@ export type IconName =
   | 'atlas'
   | 'lowpoly'
   | 'cork'
+  | 'timer'
+  | 'practice'
+  | 'zen'
+  | 'region'
   | 'stats';
 
 const SVGS: Record<IconName, string> = {
@@ -53,6 +61,10 @@ const SVGS: Record<IconName, string> = {
   atlas,
   lowpoly,
   cork: grains,
+  timer,
+  practice,
+  zen,
+  region,
   stats,
 };
 

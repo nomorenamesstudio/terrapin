@@ -9,6 +9,9 @@ export const RULES: Record<Level, Rules> = {
   hard: { level: 'hard', penaltyMs: 2000, showPieceName: false, showBorders: false, enlargeMicrostates: false },
 };
 
+/** Practice: Easy's names and borders, and a miss costs nothing. */
+export const PRACTICE_RULES: Rules = { ...RULES.easy, penaltyMs: 0 };
+
 /**
  * `?seed=<string>&level=<easy|medium|hard>&region=<europe|africa|americas|asia|world>`
  * and optionally `extras=<va,ps,xk,tw>`; unknown levels fall back to easy, an unknown

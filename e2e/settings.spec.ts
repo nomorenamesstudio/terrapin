@@ -180,7 +180,7 @@ test('World view checkboxes and the Crimea radio apply live, persist, and keep t
   await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
 
   // A new region uses the same extras set; Asia has the other two extras.
-  await page.getByRole('button', { name: 'Asia & Oceania', exact: true }).click();
+  await page.locator('#start-regions').selectOption('asia');
   const asiaDefault = activeCodes('asia', DEFAULT_EXTRAS).length;
   expect((await state()).total).toBe(asiaDefault);
 });

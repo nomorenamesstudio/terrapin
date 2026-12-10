@@ -14,6 +14,7 @@ export function createHud(handlers: {
   hide(): void;
   visible(): boolean;
   setTimer(text: string): void;
+  setPractice(on: boolean): void;
   setCount(done: number, total: number): void;
   flash(text: string): void;
   setCountdown(text: string): void;
@@ -107,6 +108,9 @@ export function createHud(handlers: {
     },
     setTimer(text: string): void {
       timer.textContent = text;
+    },
+    setPractice(on: boolean): void {
+      hud.classList.toggle('practice', on);
     },
     setCount(done: number, total: number): void {
       count.textContent = `${done} / ${total}`;

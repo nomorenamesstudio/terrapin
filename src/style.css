@@ -530,11 +530,46 @@ a:focus-visible {
   display: none;
 }
 
-/* Five segments in one row: the Asia & Oceania button reads "Asia" (full name in its label). */
-#start-regions button {
-  padding: 0 2px;
-  font-size: 14px;
-  white-space: nowrap;
+/* Region is a native select (the platform picker on phones) drawn like the segmented tracks. */
+#start-region-pick {
+  position: relative;
+  display: block;
+  width: min(100%, 340px);
+  margin: 0 auto;
+}
+
+#start-regions {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 44px 0 20px;
+  appearance: none;
+  border: 1.5px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
+  border-radius: 26px;
+  background: transparent;
+  color: var(--c-cream);
+  font: inherit;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+#start-regions option {
+  color: #1d1d1d;
+}
+
+#start-region-pick .ph {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  color: var(--c-cream);
+  pointer-events: none;
+}
+
+#start-modes button {
+  gap: 6px;
+  padding: 0 4px;
 }
 
 #start-hint {
@@ -1078,11 +1113,25 @@ a:focus-visible {
     margin: 12px 0 24px;
   }
 
-  #start-regions button {
-    font-size: 12px;
-  }
 
-  #start-regions button {
-    font-size: 12px;
-  }
+}
+
+/* Practice has no clock. */
+#hud.practice #hud-timer {
+  display: none;
+}
+
+.country-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  color: var(--c-hud);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: var(--c-hud-shadow);
+  pointer-events: none;
 }

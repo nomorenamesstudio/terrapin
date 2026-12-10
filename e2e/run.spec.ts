@@ -446,20 +446,17 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
     startFits: true,
   });
 
-  const regions = page.locator('#start-regions button');
-  await expect(regions).toHaveCount(5);
-  for (const button of await regions.all()) {
-    const box = await button.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-  }
-  await expect(page.locator('#start-regions button[aria-pressed="true"]')).toHaveText('Europe');
+  const regions = page.locator('#start-regions');
+  await expect(regions.locator('option')).toHaveCount(5);
+  expect((await regions.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(regions).toHaveValue('europe');
 
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 
   await page.evaluate(() => ((window as unknown as Record<string, unknown>).__noReload = 1));
   const europeView = await page.evaluate(() => window.__terrapin.view());
-  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await page.locator('#start-regions').selectOption('africa');
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
   const africaView = await page.evaluate(() => window.__terrapin.view());
   expect(africaView.lon).not.toBe(europeView.lon);
@@ -471,7 +468,7 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
   // remembered on the next visit, with no region in the URL
   await page.goto(`/?level=easy`);
   await expect(page.locator('#loader')).toHaveCount(0);
-  await expect(page.locator('#start-regions button[aria-pressed="true"]')).toHaveText('Africa');
+  await expect(page.locator('#start-regions')).toHaveValue('africa');
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
 
   await page.getByRole('button', { name: 'Start' }).click();
@@ -486,7 +483,7 @@ test('an unknown region falls back to Europe; World starts a 193-flag run', asyn
   expect(await page.evaluate(() => window.__terrapin.state().region)).toBe('europe');
   await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
 
-  await page.getByRole('button', { name: 'World', exact: true }).click();
+  await page.locator('#start-regions').selectOption('world');
   const worldCount = activeCodes('world', DEFAULT_EXTRAS).length;
   await expect(page.locator('#start-foot')).toContainText(`World, ${worldCount} flags`);
   await page.getByRole('button', { name: 'Start' }).click();
@@ -514,11 +511,11 @@ test('best times are per region, and the v1 Europe best still shows under all fo
   await expect(page.locator('#loader')).toHaveCount(0);
   await expect(page.locator('#start-foot')).toContainText(formatTime(61000)); // legacy Europe key
 
-  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await page.locator('#start-regions').selectOption('africa');
   await expect(page.locator('#start-foot')).not.toContainText(formatTime(61000));
-  await page.getByRole('button', { name: 'World', exact: true }).click();
+  await page.locator('#start-regions').selectOption('world');
   await expect(page.locator('#start-foot')).toContainText(formatTime(120000));
-  await page.getByRole('button', { name: 'Europe', exact: true }).click();
+  await page.locator('#start-regions').selectOption('europe');
   await expect(page.locator('#start-foot')).toContainText(formatTime(61000));
 });
 

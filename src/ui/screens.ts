@@ -51,8 +51,9 @@ export function createStartScreen(opts: {
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
-        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">Speedrun</button>
-        <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">Zen</button>
+        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Speedrun</span></button>
+        <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
+        <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">${icon('zen')}<span>Zen</span></button>
       </div>
       <div id="start-levels" role="group" aria-label="Difficulty">
         <span class="choices" data-mode-levels="speedrun">
@@ -69,12 +70,16 @@ export function createStartScreen(opts: {
         </span>
       </div>
       <p id="start-hint"></p>
-      <div id="start-regions" class="choices" role="group" aria-label="Region">
-        ${REGION_ORDER.map(
-          (r) =>
-            `<button type="button" data-region="${r}" aria-pressed="${r === opts.region}" aria-label="${REGION_LABEL[r]}">${r === 'asia' ? 'Asia' : REGION_LABEL[r]}</button>`,
-        ).join('')}
-      </div>
+      <label id="start-region-pick">
+        <span class="sr-only">Region</span>
+        <select id="start-regions">
+          ${REGION_ORDER.map(
+            (r) =>
+              `<option value="${r}"${r === opts.region ? ' selected' : ''}>${REGION_LABEL[r]}</option>`,
+          ).join('')}
+        </select>
+        ${icon('region')}
+      </label>
       <p id="start-foot"></p>
       <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
       <p id="start-notice" role="status" hidden></p>
@@ -100,12 +105,20 @@ export function createStartScreen(opts: {
     for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
     hint.textContent =
-      currentMode === 'zen' ? ZEN_HINT[currentZenLevel] : HINT[currentLevel];
+      currentMode === 'zen'
+        ? ZEN_HINT[currentZenLevel]
+        : currentMode === 'practice'
+          ? 'Names on every country, no timer'
+          : HINT[currentLevel];
     const count = opts.countFor(currentRegion);
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
     startLabel.textContent = resume ? 'Continue' : 'Start';
     if (currentMode === 'zen') {
       foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`;
+      return;
+    }
+    if (currentMode === 'practice') {
+      foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Nothing is timed or saved.`;
       return;
     }
     const bestText = opts.bestText(currentRegion, currentLevel);
@@ -115,11 +128,6 @@ export function createStartScreen(opts: {
   };
   paint();
 
-  const press = (selector: string, pressed: Element): void => {
-    for (const b of el.querySelectorAll(selector))
-      b.setAttribute('aria-pressed', String(b === pressed));
-  };
-
   el.querySelector('#start-modes')!.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest('button[data-mode]');
     if (!btn) return;
@@ -128,11 +136,8 @@ export function createStartScreen(opts: {
     paint();
     opts.onChooseMode(currentMode);
   });
-  el.querySelector('#start-regions')!.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest('button[data-region]');
-    if (!btn) return;
-    currentRegion = (btn as HTMLElement).dataset.region as Region;
-    press('button[data-region]', btn);
+  el.querySelector('#start-regions')!.addEventListener('change', (e) => {
+    currentRegion = (e.target as HTMLSelectElement).value as Region;
     paint();
     opts.onChooseRegion(currentRegion);
   });
