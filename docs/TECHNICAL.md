@@ -70,7 +70,7 @@ Best times and statistics are kept separately for each set of extras. The old st
 
 ## Sharing and replay
 
-At the end of a Timed run, **Share** builds a 1080×1350 PNG of the finished run with the time, region, level, flag count, misses and seed. The card starts in the style of the live globe and remembers only its theme. Its globe can be Atlas, Low-poly or Cork. If Cork cannot load for the card, the card falls back to Atlas and the dialog repaints with Atlas selected. For World, the card uses a flat atlas so all flags fit.
+At the end of a Timed run, **Share** builds a 1080×1920 (9:16) PNG of the finished run with the time, region, level, flag count, misses and seed. The card starts in the style of the live globe and remembers only its theme. Its globe can be Atlas, Low-poly or Cork. If Cork cannot load for the card, the card falls back to Atlas and the dialog repaints with Atlas selected. For World, the card uses a flat atlas so all flags fit.
 
 On a browser that can share files, the button hands the PNG to the native share sheet inside the tap; iOS offers Save Image to Photos. Without file sharing it downloads `terrapin.png`. The game does not upload the image anywhere, and the share flow no longer copies a run link.
 

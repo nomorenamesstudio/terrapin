@@ -70,7 +70,7 @@ The playable list is the 193 UN members plus Vatican City, Palestine, Kosovo and
 
 ## Sharing
 
-At the end of a Timed run, **Share** builds a 1080×1350 PNG with your time, region, level, flag count, misses and seed. The card can be **Dark** or **Light**, and use the **Atlas**, **Low-poly** or **Cork** globe; it starts in the style you were playing. For World, the card uses a flat atlas so every flag fits.
+At the end of a Timed run, **Share** builds a 1080×1920 (9:16) PNG with your time, region, level, flag count, misses and seed. The card can be **Dark** or **Light**, and use the **Atlas**, **Low-poly** or **Cork** globe; it starts in the style you were playing. For World, the card uses a flat atlas so every flag fits.
 
 If the browser can share files you get the native share sheet, where iOS offers **Save Image** to Photos; otherwise the image downloads. The game itself uploads nothing.
 

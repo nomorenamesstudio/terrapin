@@ -1,4 +1,4 @@
-// The share card: a flat 1080x1350 poster of the finished run. Regions use a globe
+// The share card: a flat 1080x1920 story poster of the finished run. Regions use a globe
 // drawn by a second offscreen renderer; World uses a flat atlas so all active flags fit.
 // The live canvas is never touched and the flags come from the same toothpick rasters
 // the DOM pins use.
@@ -10,8 +10,8 @@ import type { Country, Level, LonLat, View } from '../types';
 
 export const CARD = {
   width: 1080,
-  height: 1350,
-  globeHeight: 1000,
+  height: 1920,
+  globeHeight: 1350,
 };
 // The World card is a flat atlas, not a globe: every active flag has to fit.
 // The map is a plate carree drawn into this band; the vertical stretch fills the card.
@@ -19,7 +19,7 @@ export const WORLD_MAP = {
   x: 0,
   y: 100,
   width: CARD.width,
-  height: 760,
+  height: 1150,
   cloth: 12, // flag cloth height on the flat map
   pinHeight: 28, // the pin above its tip, so flags never leave the map band
   gap: 18, // nearest two flag tips may be
@@ -29,7 +29,7 @@ export const INSET = {
   diameter: 168,
   radius: 84,
   gap: 24,
-  y: 876, // a row above the card text, over the globe's quiet southern band
+  y: 1130, // a row above the card text, over the globe's quiet southern band
   zoom: 1.1, // the globe fills most of the circle, so it reads as a little planet
   cloth: 28, // planted flag cloth height inside an inset
 } as const;
@@ -271,22 +271,23 @@ function drawCardText(x: CanvasRenderingContext2D, opts: CardText, p: Palette): 
   x.textBaseline = 'alphabetic';
   x.textAlign = 'left';
   x.font = '800 64px Fraunces';
-  x.fillText('Terrapin', 64, 1075);
+  x.fillText('Terrapin', 64, 1380);
   x.font = '800 140px Fraunces';
-  x.fillText(formatTime(opts.totalMs), 60, 1205);
+  x.fillText(formatTime(opts.totalMs), 60, 1505);
 
   const level = `${REGION_LABEL[opts.region]} \u00b7 ${LABEL[opts.level]} \u00b7 ${opts.total} flags`;
   x.font = '800 36px Figtree';
   x.fillStyle = p.accent;
-  x.fillText(level, 64, 1265);
+  x.fillText(level, 64, 1562);
   x.font = '500 36px Figtree';
   x.fillStyle = p.text;
   const misses = `${opts.misses} ${opts.misses === 1 ? 'miss' : 'misses'}`;
-  x.fillText(`\u00b7 ${misses}`, 64 + x.measureText(level).width + 16, 1265);
+  x.fillText(`\u00b7 ${misses}`, 64 + x.measureText(level).width + 16, 1562);
 
   x.globalAlpha = 0.6;
   x.font = '500 24px Figtree';
-  x.fillText(`seed ${opts.seed}`, 64, 1320, CARD.width - 128);
+  x.fillText(`seed ${opts.seed}`, 64, 1608, CARD.width - 128);
+  x.fillText('terrapin.nomorenames.studio', 64, 1660, CARD.width - 128);
   x.globalAlpha = 1;
 }
 
@@ -426,7 +427,7 @@ async function drawInsets(
     x.textAlign = 'center';
     x.font = '800 30px Figtree';
     x.fillStyle = p.accent;
-    x.fillText(`+${pins.length - INSET.max} more`, CARD.width / 2, CARD.globeHeight + 34);
+    x.fillText(`+${pins.length - INSET.max} more`, CARD.width / 2, CARD.globeHeight - 40);
   }
   x.textAlign = 'left';
 }
