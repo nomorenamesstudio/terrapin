@@ -18,7 +18,6 @@ const world: WorldData = JSON.parse(readFileSync('public/data/world.json', 'utf8
 const EUROPE = activeCodes('europe', DEFAULT_EXTRAS);
 const easy = regionWorld(world, new Set(EUROPE), true);
 const order = shuffle([...EUROPE].sort(), SEED);
-const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
 
 const interiorCache = new Map<string, { lon: number; lat: number }>();
 function interior(code: string): { lon: number; lat: number } {
@@ -127,7 +126,7 @@ test('Stop returns to the end screen with the finished globe; Play again leaves 
   expect(state.index).toBe(0);
 });
 
-test('Share hands the image and link to navigator.share; a cancelled sheet is not an error', async ({
+test('Share hands the image file to navigator.share; a cancelled sheet is not an error', async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -152,7 +151,7 @@ test('Share hands the image and link to navigator.share; a cancelled sheet is no
       configurable: true,
     });
   });
-  const { seed } = await fullRun(page);
+  await fullRun(page);
   let downloads = 0;
   page.on('download', () => {
     downloads += 1;
@@ -179,21 +178,15 @@ test('Share hands the image and link to navigator.share; a cancelled sheet is no
   expect(shared).toHaveLength(1);
   expect(shared[0].files).toBe(1);
   expect(shared[0].type).toBe('image/png');
-  expect(shared[0].text).toContain(`seed=${seed}`);
-  expect(shared[0].text).toContain('level=easy');
-  expect(shared[0].text).toContain('region=europe');
-  expect(shared[0].text).toContain('extras=');
+  expect(shared[0].text).toBe(''); // the image only: no run link rides along
   expect(downloads).toBe(0);
 });
 
-test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when navigator.share is missing', async ({
-  page,
-}) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+test('Share downloads a 1080x1350 PNG when file sharing is missing', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   });
-  const { seed } = await fullRun(page);
+  await fullRun(page);
 
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#btn-end-share').click();
@@ -207,20 +200,48 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   expect(meta.width).toBe(1080);
   expect(meta.height).toBe(1350);
 
-  await expect(page.locator('#btn-share-go')).toContainText(/saved|link/i);
-  const shared = await page.evaluate(() => navigator.clipboard.readText());
-  expect(shared).toContain(`seed=${seed}`);
-  expect(shared).toContain('level=easy');
-  expect(shared).toContain('region=europe');
-  expect(shared).toContain('extras=');
+  await expect(page.locator('#btn-share-go')).toHaveText('Image saved');
+});
 
-  // the shared link opens the same seed, level and first flag
-  await page.goto(shared);
-  await page.getByRole('button', { name: 'Start' }).click();
-  const opened = await page.evaluate(() => window.__terrapin.state());
-  expect(opened.seed).toBe(seed);
-  expect(opened.level).toBe('easy');
-  await expect(page.locator('#flag-name')).toHaveText(nameOf.get(order[0])!);
+test('the share dialog keeps the card 4:5 and fits a phone at 390x844 and 375x667', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await fullRun(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#btn-end-share').click();
+    await expect(page.locator('#btn-share-go')).toBeEnabled({ timeout: 180_000 });
+    const box = await page.evaluate(() => {
+      const rect = (sel: string) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom };
+      };
+      return {
+        viewport: { w: innerWidth, h: innerHeight },
+        dialog: rect('#share-dialog'),
+        preview: rect('.share-preview'),
+        theme: rect('#share-theme'),
+        style: rect('#share-style'),
+        go: rect('#btn-share-go'),
+        close: rect('#btn-share-close'),
+      };
+    });
+    const { dialog, preview, theme, style, go, close, viewport: vp } = box;
+    expect(Math.abs(preview.w / preview.h - 4 / 5)).toBeLessThan(0.01);
+    expect(dialog.x).toBeGreaterThanOrEqual(0);
+    expect(dialog.y).toBeGreaterThanOrEqual(0);
+    expect(dialog.x + dialog.w).toBeLessThanOrEqual(vp.w + 0.5);
+    expect(dialog.y + dialog.h).toBeLessThanOrEqual(vp.h + 0.5);
+    expect(preview.bottom).toBeLessThanOrEqual(theme.y + 0.5);
+    expect(theme.bottom).toBeLessThanOrEqual(style.y + 0.5);
+    expect(style.bottom).toBeLessThanOrEqual(go.y + 0.5);
+    expect(go.bottom).toBeLessThanOrEqual(close.y + 0.5);
+    await page.locator('#btn-share-close').click();
+  }
 });
 
 test('the share card look can be set to Light, Low-poly and Cork, with a preview, and only the theme is remembered', async ({

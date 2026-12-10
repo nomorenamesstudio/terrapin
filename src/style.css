@@ -349,6 +349,17 @@ a:focus-visible {
   font-family: var(--font-body);
 }
 
+/* The card is tall: let the dialog scroll inside itself on a short phone rather
+   than squeezing the preview or letting the buttons leave the screen. */
+#share-dialog {
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 #leave-dialog::backdrop,
 #share-dialog::backdrop,
 #reset-dialog::backdrop {
@@ -395,6 +406,7 @@ a:focus-visible {
 }
 
 #share-dialog .share-panel {
+  flex: none;
   gap: 12px;
   padding-top: 22px;
 }
@@ -403,9 +415,12 @@ a:focus-visible {
   font-size: 24px;
 }
 
-/* The card is 1080x1350 (4:5); the preview keeps that shape. */
+/* The card is 1080x1350 (4:5); the preview keeps that shape. It must not shrink
+   when the dialog is short, or the card would be squashed. */
 .share-preview {
-  width: 176px;
+  position: relative;
+  flex: none;
+  width: min(240px, 60vw);
   aspect-ratio: 4 / 5;
   margin: 0 auto 4px;
   overflow: hidden;
@@ -417,6 +432,7 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
   transition: opacity 0.2s;
 }
 
@@ -426,6 +442,42 @@ a:focus-visible {
 
 .share-preview img:not([src]) {
   visibility: hidden;
+}
+
+/* A quiet spinner over the card while a new one renders (Cork can take a while). */
+.share-loading {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: color-mix(in srgb, var(--c-bg) 55%, transparent);
+}
+
+.share-preview.pending .share-loading {
+  display: grid;
+}
+
+.share-loading::after {
+  content: '';
+  width: 30px;
+  height: 30px;
+  border: 3px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
+  border-top-color: var(--c-accent-ink);
+  border-radius: 50%;
+  animation: share-spin 0.8s linear infinite;
+}
+
+@keyframes share-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+#share-dialog .choices button {
+  gap: 6px;
+  padding: 0 5px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 #share-dialog .go:disabled {
@@ -1353,6 +1405,10 @@ a:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   #start-levels [data-mode-levels] {
+    animation: none;
+  }
+
+  .share-loading::after {
     animation: none;
   }
 
