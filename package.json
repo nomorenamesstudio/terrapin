@@ -14,7 +14,8 @@
     "cork": "node scripts/build-cork.ts",
     "zen": "node scripts/build-zen.ts",
     "build:test": "vite build --mode test --outDir dist-test",
-    "loader": "node scripts/build-loader.ts"
+    "loader": "node scripts/build-loader.ts",
+    "cork-loader": "node scripts/build-cork-loader.mjs"
   },
   "dependencies": {
     "d3-geo": "^3.1.1",

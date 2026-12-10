@@ -812,6 +812,7 @@ async function main(): Promise<void> {
         requestRender();
       },
       view: (): View => globe.getView(),
+      project: (p: [number, number]) => globe.project(p),
       snapshot: (): string => globe.snapshot(),
       stats: (): Record<string, unknown> => globe.stats(),
       setStyle: (style: GlobeStyle): Promise<boolean> => applyGlobeStyle(style).then(() => globeStyle === style),

@@ -1,8 +1,10 @@
-// The calm loading screen for Zen and for Cork's first fetch: a slowly turning cork globe
-// with a flag on a toothpick, one line of text and a bar that follows the real download.
+// The calm loading screen for Zen and for Cork's first fetch: the first-load loader's
+// markup and CSS (index.html) with a cork globe baked from the real Cork renderer
+// (scripts/build-cork-loader.mjs), one line of text and a bar for the real download.
 import { onLoadProgress } from '../globe/progress';
 
-const FLAGS = ['jp', 'br', 'ke', 'se', 'ca', 'nz', 'pt', 'cl'];
+// Waving flag sheets baked by scripts/build-loader.ts (Europe only).
+const FLAGS = ['fr', 'de', 'it', 'es', 'pt', 'se', 'no', 'gr', 'pl', 'ie', 'nl', 'fi'];
 
 export function createLoading(id: string, label: string, text: string): { remove(): void } {
   const flag = FLAGS[Math.floor(Math.random() * FLAGS.length)];
@@ -13,14 +15,19 @@ export function createLoading(id: string, label: string, text: string): { remove
   el.setAttribute('aria-live', 'polite');
   el.innerHTML = `
     <div class="zen-loading-inner">
-      <div class="lw-globe" aria-hidden="true">
-        <div class="lw-sphere"><i class="lw-spin"></i><i class="lw-shade"></i></div>
-        <span class="lw-pole"><i class="lw-pick"></i><span class="lw-cloth"><img src="flags/${flag}.svg" alt="" /></span></span>
+      <div class="loader-globe cork-loader-globe" aria-hidden="true">
+        <span class="globe-fallback"></span>
+        <div class="globe-frame"><div class="globe-spin"><img src="loader/cork-tilt.webp" alt="" decoding="async" /></div></div>
+        <span class="pole"><span class="pick"></span><span class="cloth"><img src="loader/flags/${flag}.webp" alt="" decoding="async" /></span></span>
       </div>
       <p>${text}</p>
       <div class="lw-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     </div>`;
   document.body.append(el);
+  const globe = el.querySelector<HTMLElement>('.loader-globe')!;
+  el.querySelector('.globe-spin img')!.addEventListener('load', () => globe.classList.add('ready'));
+  const cloth = el.querySelector<HTMLElement>('.cloth')!;
+  cloth.querySelector('img')!.addEventListener('load', () => cloth.classList.add('ready'));
   const bar = el.querySelector<HTMLElement>('.lw-bar')!;
   const fill = bar.querySelector<HTMLElement>('i')!;
   const set = (fraction: number): void => {
