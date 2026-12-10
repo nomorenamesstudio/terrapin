@@ -9,12 +9,13 @@ export function createHud(handlers: {
   onRestart(): void;
   onStop(): void;
   onLeave(): void;
+  onHints(on: boolean): void;
 }): {
   show(): void;
   hide(): void;
   visible(): boolean;
   setTimer(text: string): void;
-  setPractice(on: boolean): void;
+  setPractice(on: boolean, hints?: boolean): void;
   setCount(done: number, total: number): void;
   flash(text: string): void;
   setCountdown(text: string): void;
@@ -28,6 +29,7 @@ export function createHud(handlers: {
   hud.hidden = true;
   hud.innerHTML = `
     <button id="btn-back" type="button" aria-label="Back to menu">${icon('back')}</button>
+    <button id="btn-hints" type="button" aria-pressed="true" hidden>${icon('hint')}<span>Hints</span></button>
     <div id="hud-top">
       <div id="hud-timer">0:00.0</div>
       <div id="hud-count"></div>
@@ -51,6 +53,13 @@ export function createHud(handlers: {
   const backBtn = hud.querySelector<HTMLButtonElement>('#btn-back')!;
   const btn = hud.querySelector<HTMLButtonElement>('#btn-restart')!;
   const stopBtn = hud.querySelector<HTMLButtonElement>('#btn-stop')!;
+  const hintsBtn = hud.querySelector<HTMLButtonElement>('#btn-hints')!;
+  quiet(hintsBtn);
+  hintsBtn.addEventListener('click', () => {
+    const on = hintsBtn.getAttribute('aria-pressed') !== 'true';
+    hintsBtn.setAttribute('aria-pressed', String(on));
+    handlers.onHints(on);
+  });
   quiet(backBtn);
   quiet(btn);
   quiet(stopBtn);
@@ -109,8 +118,10 @@ export function createHud(handlers: {
     setTimer(text: string): void {
       timer.textContent = text;
     },
-    setPractice(on: boolean): void {
+    setPractice(on: boolean, hints = true): void {
       hud.classList.toggle('practice', on);
+      hintsBtn.hidden = !on;
+      hintsBtn.setAttribute('aria-pressed', String(hints));
     },
     setCount(done: number, total: number): void {
       count.textContent = `${done} / ${total}`;

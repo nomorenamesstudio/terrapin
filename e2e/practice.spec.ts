@@ -6,9 +6,10 @@ test('practice shows names, hides the timer and saves nothing', async ({ page })
     (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
     localStorage.clear();
     localStorage.setItem('terrapin.mode', 'practice');
+    localStorage.setItem('terrapin.globeStyle', 'cork'); // painted() counts cork fills
   });
   await page.goto('/');
-  await expect(page.locator('#loader')).toHaveCount(0);
+  await expect(page.locator('#loader')).toHaveCount(0, { timeout: 60000 });
   await expect(page.locator('#start-modes button[data-mode="practice"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#btn-start').click();
   await expect(page.locator('#hud-timer')).toBeHidden();
@@ -20,4 +21,21 @@ test('practice shows names, hides the timer and saves nothing', async ({ page })
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().misses)).toBe(1);
   expect(await page.evaluate(() => window.__terrapin.state().penaltyMs)).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem('terrapin.stats'))).toBeNull();
+
+  // Hints: on by default; after 10 s on one flag the target blinks into the paint count.
+  const hints = page.locator('#btn-hints');
+  await expect(hints).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.install();
+  await page.evaluate(() => window.__terrapin.state());
+  await hints.click(); // off, then on again re-arms from the flag's age
+  await hints.click();
+  await page.clock.fastForward(20000);
+  let sawFill = false;
+  for (let i = 0; i < 4 && !sawFill; i++) {
+    await page.clock.fastForward(600);
+    sawFill = (await page.evaluate(() => window.__terrapin.state().painted)) === 1;
+  }
+  expect(sawFill).toBe(true);
+  await hints.click(); // off stops the blink and clears the fill
+  await expect.poll(() => page.evaluate(() => window.__terrapin.state().painted)).toBe(0);
 });

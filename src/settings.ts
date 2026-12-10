@@ -28,6 +28,7 @@ export const GLOBE_STYLE_KEY = 'terrapin.globeStyle';
 export const EXTRAS_KEY = 'terrapin.extras';
 export const CRIMEA_KEY = 'terrapin.crimea';
 export const MODE_KEY = 'terrapin.mode';
+export const HINTS_KEY = 'terrapin.hints';
 export const ZEN_MUTED_KEY = 'terrapin.zen.muted';
 
 export function parseThemeChoice(value: unknown): ThemeChoice {
@@ -115,4 +116,13 @@ export function loadZenMuted(): boolean {
 
 export function saveZenMuted(muted: boolean): void {
   write(ZEN_MUTED_KEY, muted ? '1' : '0');
+}
+
+/** Practice hints: on unless the player turned them off. */
+export function loadHints(): boolean {
+  return read(HINTS_KEY) !== 'off';
+}
+
+export function saveHints(on: boolean): void {
+  write(HINTS_KEY, on ? 'on' : 'off');
 }

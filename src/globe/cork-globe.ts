@@ -195,6 +195,7 @@ export type CorkGlobe = {
   setStartView(v: View): void;
   setTheme(theme: ResolvedTheme): void;
   fillCountry(code: string): void;
+  clearFill(code: string): void;
   paint(code: string, pin: LonLat): void;
   finishPaint(): void;
   /** Testing hook: pin the active reveal at an age so screenshots can show mid-spread. */
@@ -647,6 +648,15 @@ export async function createCorkGlobe(
       paints.set(code, { pin: lonLatToVec(pin), reveal, start: Number.NEGATIVE_INFINITY, done: true });
       active.delete(code);
       writeState(code, reveal.maxAngle, 0);
+      dirty = true;
+    },
+    clearFill(code: string): void {
+      paints.delete(code);
+      active.delete(code);
+      const id = idByCode.get(code);
+      if (id === undefined) return;
+      stateData.fill(0, id * STATE_TEXELS * 4, (id + 1) * STATE_TEXELS * 4);
+      stateTexture.needsUpdate = true;
       dirty = true;
     },
     paint(code: string, pin: LonLat): void {

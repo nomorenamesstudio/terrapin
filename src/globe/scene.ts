@@ -71,6 +71,7 @@ export function createAtlasGlobe(
   setTheme(theme: ResolvedTheme): void;
   setGlobeStyle(style: GlobeStyle): void;
   fillCountry(code: string): void;
+  clearFill(code: string): void;
   reset(): void;
   render(): void;
   ready: Promise<void>;
@@ -456,6 +457,11 @@ export function createAtlasGlobe(
         overlay = mesh;
       }
       overlay.visible = true;
+      dirty = true;
+    },
+    clearFill(code: string): void {
+      const mesh = fills.get(code);
+      if (mesh) mesh.visible = false;
       dirty = true;
     },
     reset(): void {
@@ -888,6 +894,7 @@ export function createGlobe(
   setTheme(theme: ResolvedTheme): void;
   setGlobeStyle(style: GlobeStyle): Promise<boolean>;
   fillCountry(code: string): void;
+  clearFill(code: string): void;
   reset(): void;
   render(): void;
   ready: Promise<void>;
@@ -1056,6 +1063,11 @@ export function createGlobe(
       fills.add(code);
       atlas.fillCountry(code);
       if (cork) cork.fillCountry(code);
+    },
+    clearFill(code: string): void {
+      fills.delete(code);
+      atlas.clearFill(code);
+      cork?.clearFill(code);
     },
     reset(): void {
       fills.clear();

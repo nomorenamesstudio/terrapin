@@ -14,6 +14,7 @@ import {
   loadCrimeaChoice,
   loadExtras,
   loadGlobeStyle,
+  loadHints,
   loadModeChoice,
   loadThemeChoice,
   loadZenMuted,
@@ -21,6 +22,7 @@ import {
   saveCrimeaChoice,
   saveExtras,
   saveGlobeStyle,
+  saveHints,
   saveModeChoice,
   saveThemeChoice,
 } from './settings';
@@ -63,6 +65,12 @@ async function main(): Promise<void> {
   let extras: ExtraCode[] = params.extras ?? loadExtras();
   let crimea: CrimeaChoice = loadCrimeaChoice();
   let rules = RULES[level];
+  let hintsOn = loadHints();
+  let hintCode: string | null = null;
+  let flagShownAt = 0;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  let blinkTimer: ReturnType<typeof setInterval> | undefined;
+  let blinkOn = false;
   let practiceRun = false; // Practice: names on the map, no clock, nothing saved
   let seed = params.seed ?? randomSeed(); // a URL seed seeds the first run only
   let started = 0;
@@ -120,6 +128,12 @@ async function main(): Promise<void> {
     onRestart: () => restart(),
     onStop: () => stopPlayback(),
     onLeave: () => leave(),
+    onHints: (on) => {
+      hintsOn = on;
+      saveHints(on);
+      if (on) armHint(hintCode, Math.max(0, 10000 - (performance.now() - flagShownAt)));
+      else stopHint();
+    },
   });
   const startScreen = createStartScreen({
     mode,
@@ -287,7 +301,30 @@ async function main(): Promise<void> {
   let playbackIndex = 0;
   let playbackPenalty = 0;
 
+  // Practice hint: after 10 s on one flag the target country blinks (fill on, off, on...).
+  const stopHint = (): void => {
+    clearTimeout(hintTimer);
+    clearInterval(blinkTimer);
+    if (blinkOn && hintCode) globe.clearFill(hintCode);
+    blinkOn = false;
+  };
+  const armHint = (code: string | null, delay: number): void => {
+    stopHint();
+    hintCode = code;
+    if (!practiceRun || !hintsOn || !code) return;
+    hintTimer = setTimeout(() => {
+      blinkTimer = setInterval(() => {
+        blinkOn = !blinkOn;
+        if (blinkOn) globe.fillCountry(code);
+        else globe.clearFill(code);
+        requestRender();
+      }, 600);
+    }, delay);
+  };
+
   const showFlag = (code: string | null): void => {
+    flagShownAt = performance.now();
+    armHint(code, 10000);
     pins.setCurrent(code, (rules.showPieceName || practiceRun) && code ? names.get(code) : undefined);
   };
 
@@ -341,7 +378,7 @@ async function main(): Promise<void> {
     practiceRun = mode === 'practice';
     rules = practiceRun ? PRACTICE_RULES : RULES[level];
     applyLevel();
-    hud.setPractice(practiceRun);
+    hud.setPractice(practiceRun, hintsOn);
     labels.set(practiceRun ? active.countries.filter((c) => c.playable) : null);
     writeUrl();
     startScreen.hide();
@@ -692,6 +729,7 @@ async function main(): Promise<void> {
     recorder.commit(now - run.startedAt, hitCode);
     if (correct) {
       const code = run.order[run.index - 1];
+      stopHint(); // before the permanent fill
       pins.plant(code, [view.lon, view.lat]);
       globe.fillCountry(code);
       if (run.finishedMs !== null) {
