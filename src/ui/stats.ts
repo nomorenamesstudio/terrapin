@@ -70,16 +70,26 @@ export function createStatsScreen(opts: {
         <h2 id="stats-reset-title">Reset</h2>
         <p>Best times and run history are kept on this device only.</p>
         <button id="btn-stats-reset" class="quiet danger" type="button">Reset statistics</button>
-        <div id="stats-confirm" hidden>
-          <p class="stats-warning">This clears every best time and all run history on this device. It cannot be undone.</p>
-          <button id="btn-stats-cancel" class="quiet" type="button">Keep statistics</button>
-          <button id="btn-stats-confirm" class="go danger-solid" type="button">Yes, reset everything</button>
-        </div>
         <p id="stats-reset-status" class="settings-hint" role="status"></p>
       </section>
     </div>`;
   document.body.append(el);
   el.querySelector('.settings-sheet')!.append(createCredit('stats-credit'));
+
+  // The reset confirmation is a native <dialog> in the top layer, like the share
+  // card, so Escape and a backdrop tap cancel it and focus returns to the button.
+  const resetDialog = document.createElement('dialog');
+  resetDialog.id = 'reset-dialog';
+  resetDialog.setAttribute('aria-labelledby', 'reset-title');
+  resetDialog.setAttribute('aria-describedby', 'reset-warning');
+  resetDialog.innerHTML = `
+    <div class="reset-panel">
+      <h2 id="reset-title">Reset statistics?</h2>
+      <p id="reset-warning" class="stats-warning">This clears every best time and all run history on this device. It cannot be undone.</p>
+      <button id="btn-stats-cancel" class="quiet" type="button">Keep statistics</button>
+      <button id="btn-stats-confirm" class="go danger-solid" type="button">Yes, reset everything</button>
+    </div>`;
+  document.body.append(resetDialog);
 
   const started = el.querySelector<HTMLElement>('#stats-started')!;
   const finished = el.querySelector<HTMLElement>('#stats-finished')!;
@@ -92,9 +102,8 @@ export function createStatsScreen(opts: {
   const chart = el.querySelector<HTMLElement>('#stats-chart')!;
   const tableWrap = el.querySelector<HTMLElement>('#stats-table-wrap')!;
   const resetButton = el.querySelector<HTMLButtonElement>('#btn-stats-reset')!;
-  const confirmBox = el.querySelector<HTMLElement>('#stats-confirm')!;
-  const cancelReset = el.querySelector<HTMLButtonElement>('#btn-stats-cancel')!;
-  const confirmReset = el.querySelector<HTMLButtonElement>('#btn-stats-confirm')!;
+  const cancelReset = resetDialog.querySelector<HTMLButtonElement>('#btn-stats-cancel')!;
+  const confirmReset = resetDialog.querySelector<HTMLButtonElement>('#btn-stats-confirm')!;
   const resetStatus = el.querySelector<HTMLElement>('#stats-reset-status')!;
   const back = el.querySelector<HTMLButtonElement>('#btn-stats-back')!;
   const startScreen = document.querySelector<HTMLElement>('#start-screen');
@@ -273,16 +282,10 @@ export function createStatsScreen(opts: {
     renderGraph();
   };
 
-  const cancelConfirmation = (focus = true): void => {
-    confirmBox.hidden = true;
-    resetButton.hidden = false;
-    resetStatus.textContent = '';
-    if (focus) resetButton.focus();
-  };
-
   const close = (): void => {
     if (el.hidden) return;
-    cancelConfirmation(false);
+    if (resetDialog.open) resetDialog.close();
+    resetStatus.textContent = '';
     el.hidden = true;
     if (startScreen) startScreen.inert = false;
     (document.querySelector<HTMLElement>('#btn-stats') ?? back).focus();
@@ -308,19 +311,24 @@ export function createStatsScreen(opts: {
     renderGraph();
   });
   resetButton.addEventListener('click', () => {
-    confirmBox.hidden = false;
-    resetButton.hidden = true;
     resetStatus.textContent = '';
+    if (!resetDialog.open) resetDialog.showModal();
     cancelReset.focus();
   });
-  cancelReset.addEventListener('click', () => cancelConfirmation());
+  cancelReset.addEventListener('click', () => resetDialog.close());
   confirmReset.addEventListener('click', () => {
     opts.onReset();
     data = loadStats(opts.extras());
-    cancelConfirmation(false);
     render();
+    resetDialog.close();
     resetStatus.textContent = 'Statistics reset.';
-    resetButton.focus();
+  });
+  // A backdrop tap closes the dialog; a tap inside the panel does not.
+  resetDialog.addEventListener('click', (e) => {
+    if (e.target === resetDialog) resetDialog.close();
+  });
+  resetDialog.addEventListener('close', () => {
+    if (!el.hidden) resetButton.focus();
   });
   back.addEventListener('click', () => close());
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -340,13 +348,12 @@ export function createStatsScreen(opts: {
     }
   });
 
-  // Escape also works after a tap on a non-focusable part of the screen. While the
-  // reset warning is open it cancels that warning instead of leaving the page.
+  // Escape also works after a tap on a non-focusable part of the screen. The reset
+  // dialog handles its own Escape, so only the screen itself closes here.
   document.addEventListener('keydown', (e) => {
-    if (el.hidden || e.key !== 'Escape') return;
+    if (el.hidden || e.key !== 'Escape' || resetDialog.open) return;
     e.preventDefault();
-    if (!confirmBox.hidden) cancelConfirmation();
-    else close();
+    close();
   });
 
   return {
@@ -355,7 +362,8 @@ export function createStatsScreen(opts: {
       selectedRegion = region;
       selectedLevel = level;
       data = loadStats(opts.extras());
-      cancelConfirmation(false);
+      if (resetDialog.open) resetDialog.close();
+      resetStatus.textContent = '';
       render();
       el.hidden = false;
       if (startScreen) startScreen.inert = true;

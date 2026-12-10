@@ -338,7 +338,8 @@ a:focus-visible {
 /* ---- leave confirmation ---- */
 
 #leave-dialog,
-#share-dialog {
+#share-dialog,
+#reset-dialog {
   width: min(320px, calc(100vw - 48px));
   padding: 0;
   border: 1.5px solid var(--c-rule);
@@ -349,12 +350,14 @@ a:focus-visible {
 }
 
 #leave-dialog::backdrop,
-#share-dialog::backdrop {
+#share-dialog::backdrop,
+#reset-dialog::backdrop {
   background: var(--c-veil);
 }
 
 #leave-dialog .leave-panel,
-#share-dialog .share-panel {
+#share-dialog .share-panel,
+#reset-dialog .reset-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -363,7 +366,8 @@ a:focus-visible {
 }
 
 #leave-dialog h2,
-#share-dialog h2 {
+#share-dialog h2,
+#reset-dialog h2 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
@@ -372,7 +376,8 @@ a:focus-visible {
   letter-spacing: -0.01em;
 }
 
-#leave-dialog p {
+#leave-dialog p,
+#reset-dialog p {
   margin: 0 0 8px;
   color: var(--c-muted);
   font-size: 15px;
@@ -382,7 +387,9 @@ a:focus-visible {
 #leave-dialog .go,
 #leave-dialog .quiet,
 #share-dialog .go,
-#share-dialog .quiet {
+#share-dialog .quiet,
+#reset-dialog .go,
+#reset-dialog .quiet {
   width: 100%;
   margin: 0;
 }
@@ -1206,17 +1213,6 @@ a:focus-visible {
 .quiet.danger {
   border-color: var(--c-heart);
   color: var(--c-cream);
-}
-
-#stats-confirm {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#stats-confirm[hidden] {
-  display: none;
 }
 
 .stats-warning {
