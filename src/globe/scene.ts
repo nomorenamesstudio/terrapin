@@ -37,7 +37,7 @@ const BORDER_LIGHT = '#47331f';
 const LOW_SEA = '#42a0cc';
 const LOW_LAND = '#70be60';
 const LOW_GREY = '#6b756e';
-const BORDER_WIDTH_PX = 1.5;
+const BORDER_WIDTH_PX = 1.75;
 const OCEAN_TEX = './textures/ocean.jpg';
 const LAND_TEX = './textures/land.jpg';
 // Drawn-border detail by zoom: the tolerance is picked to keep the polyline's
@@ -101,12 +101,6 @@ export function createAtlasGlobe(
     transparent: true,
     alphaToCoverage: true,
   });
-  // The addon extends every segment by half a line width at both ends. With the
-  // dense judged rings that reads as beads on a phone; butt joins let the same
-  // geometry draw as one smooth stroke.
-  borderMaterial.vertexShader = borderMaterial.vertexShader
-    .replace('offset += - dir;', '')
-    .replace('offset += dir;', '');
   borderMaterial.resolution.set(1, 1);
 
   const scene = new THREE.Scene();
@@ -252,7 +246,9 @@ export function createAtlasGlobe(
       new LineSegmentsGeometry().setPositions(segments),
       borderMaterial,
     );
-    line.scale.setScalar(lift);
+    // Lift the line a hair above the land mesh and fills so depth rounding cannot
+    // make parts of a shared border drop out on a high-DPI phone.
+    line.scale.setScalar(lift * 1.001);
     line.renderOrder = renderOrder;
     scene.add(line);
     return line;

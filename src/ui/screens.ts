@@ -237,30 +237,12 @@ export function createStartScreen(opts: {
   };
 }
 
-async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand('copy');
-  area.remove();
-  if (!ok) throw new Error('copy failed');
-}
-
 export function createEndScreen(opts: {
   onPlayAgain(): void;
   onWatchReplay(): void;
   onMenu(): void;
-  shareUrl(): string;
   shareFile(): File | null;
   prepareShare(): Promise<File | null>;
-  shareText(): string;
   look(): CardLook;
   onLook(look: CardLook): void;
 }): {
@@ -302,7 +284,7 @@ export function createEndScreen(opts: {
   dialog.innerHTML = `
     <div class="share-panel">
       <h2 id="share-title">Share card</h2>
-      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /></div>
+      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /><span class="share-loading" aria-hidden="true"></span></div>
       <div id="share-theme" class="choices" role="group" aria-label="Card theme">
         <button type="button" data-theme="dark">${icon('dark')}<span>Dark</span></button>
         <button type="button" data-theme="light">${icon('light')}<span>Light</span></button>
@@ -317,6 +299,7 @@ export function createEndScreen(opts: {
     </div>`;
   document.body.append(dialog);
   const preview = dialog.querySelector<HTMLImageElement>('#share-preview')!;
+  const previewBox = dialog.querySelector<HTMLElement>('.share-preview')!;
   const goBtn = dialog.querySelector<HTMLButtonElement>('#btn-share-go')!;
   let previewUrl = '';
   const paintLook = (): void => {
@@ -331,12 +314,16 @@ export function createEndScreen(opts: {
   const refreshPreview = (): void => {
     goBtn.disabled = true;
     preview.classList.add('pending');
+    previewBox.classList.add('pending');
+    previewBox.setAttribute('aria-busy', 'true');
     void opts.prepareShare().then((file) => {
       if (!file || file !== opts.shareFile()) return; // a newer card is on its way
       URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
       preview.classList.remove('pending');
+      previewBox.classList.remove('pending');
+      previewBox.removeAttribute('aria-busy');
       paintLook(); // a failed Cork load has fallen back to Atlas by now
       goBtn.disabled = false;
     });
@@ -378,16 +365,6 @@ export function createEndScreen(opts: {
   replay.addEventListener('click', () => opts.onWatchReplay());
 
   let sharing = false;
-  const fallback = async (url: string): Promise<void> => {
-    const file = opts.shareFile() ?? (await opts.prepareShare().catch(() => null));
-    if (file) downloadBlob(file, 'terrapin.png');
-    try {
-      await copyText(url);
-      shareLabel.textContent = file ? 'Image saved \u00b7 Link copied' : 'Link copied';
-    } catch {
-      shareLabel.textContent = file ? 'Image saved' : 'Share failed';
-    }
-  };
 
   share.addEventListener('click', () => {
     shareLabel.textContent = 'Share';
@@ -398,38 +375,36 @@ export function createEndScreen(opts: {
 
   goBtn.addEventListener('click', () => {
     if (sharing) return;
-    const url = opts.shareUrl();
     const file = opts.shareFile();
+    if (!file) return; // the button is disabled while the card renders
     const canShare = (navigator as Navigator & { canShare?(data: ShareData): boolean }).canShare;
     let acceptsFiles = false;
     try {
-      acceptsFiles = !!file && !!canShare?.({ files: [file] });
+      acceptsFiles = !!canShare?.({ files: [file] });
     } catch {
       acceptsFiles = false; // some browsers throw on file payloads they cannot share
     }
-    if (file && acceptsFiles && typeof navigator.share === 'function') {
-      // navigator.share must run inside the tap (iOS Safari), so the image was built
-      // when the run finished and nothing is rendered or awaited here.
-      sharing = true;
+    sharing = true;
+    if (acceptsFiles && typeof navigator.share === 'function') {
+      // The file was built before the tap: iOS only allows share inside the tap.
       navigator
-        // the link rides in the text: a share sheet may reject url alongside files
-        .share({ files: [file], title: 'Terrapin', text: `${opts.shareText()}\n${url}` })
+        .share({ files: [file] })
         .then(() => {
           shareLabel.textContent = 'Shared';
         })
         .catch((err: unknown) => {
           // a cancelled share sheet is not a failed share
-          if ((err as DOMException | undefined)?.name !== 'AbortError') return fallback(url);
+          if ((err as DOMException | undefined)?.name !== 'AbortError')
+            shareLabel.textContent = 'Share failed';
         })
         .finally(() => {
           sharing = false;
         });
       return;
     }
-    sharing = true;
-    void fallback(url).finally(() => {
-      sharing = false;
-    });
+    downloadBlob(file, 'terrapin.png');
+    shareLabel.textContent = 'Image saved';
+    sharing = false;
   });
 
   return {
