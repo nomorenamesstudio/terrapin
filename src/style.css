@@ -619,12 +619,11 @@ a:focus-visible {
   align-items: center;
   gap: 12px;
   padding: 0 18px;
-  border: 0;
+  border: 1.5px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
   border-radius: 26px;
-  /* like a chosen segment: accent tint and outline */
-  background: color-mix(in srgb, var(--c-accent-ink) 8%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--c-accent-ink);
-  color: var(--c-accent-ink);
+  /* the default (grayish) look of the other controls; only the list marks the chosen row */
+  color: var(--c-cream);
+  opacity: 0.65;
   font-weight: 600;
   font-size: 16px;
   text-align: left;
