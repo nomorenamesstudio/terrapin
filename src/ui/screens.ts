@@ -95,6 +95,18 @@ export function createStartScreen(opts: {
   const startLabel = el.querySelector<HTMLElement>('#btn-start span')!;
   const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Text that changes fades in instead of snapping.
+  const setText = (node: HTMLElement, text: string): void => {
+    if (node.textContent === text) return;
+    node.textContent = text;
+    if (!calm.matches && node.animate)
+      node.animate(
+        [{ opacity: 0, transform: 'translateY(4px)' }], // one keyframe: it runs to the element's own style
+        { duration: 220, easing: 'ease-out' },
+      );
+  };
+
   const paint = (): void => {
     for (const b of el.querySelectorAll<HTMLElement>('#start-modes button'))
       b.setAttribute('aria-pressed', String(b.dataset.mode === currentMode));
@@ -104,27 +116,32 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b.dataset.level === currentLevel));
     for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
-    hint.textContent =
+    setText(
+      hint,
       currentMode === 'zen'
         ? ZEN_HINT[currentZenLevel]
         : currentMode === 'practice'
           ? 'Names on every country, no timer'
-          : HINT[currentLevel];
+          : HINT[currentLevel],
+    );
     const count = opts.countFor(currentRegion);
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
-    startLabel.textContent = resume ? 'Continue' : 'Start';
+    setText(startLabel, resume ? 'Continue' : 'Start');
     if (currentMode === 'zen') {
-      foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`;
+      setText(foot, `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`);
       return;
     }
     if (currentMode === 'practice') {
-      foot.textContent = `${REGION_LABEL[currentRegion]}, ${count} flags. Nothing is timed or saved.`;
+      setText(foot, `${REGION_LABEL[currentRegion]}, ${count} flags. Nothing is timed or saved.`);
       return;
     }
     const bestText = opts.bestText(currentRegion, currentLevel);
-    foot.textContent = bestText
-      ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
-      : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`;
+    setText(
+      foot,
+      bestText
+        ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
+        : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`,
+    );
   };
   paint();
 

@@ -51,6 +51,10 @@ const randomSeed = (): string =>
   (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 16);
 
 async function main(): Promise<void> {
+  // The focus ring is for keyboard users: after a tap or click, a restored focus stays invisible.
+  const inputKind = (kind: string) => () => (document.documentElement.dataset.input = kind);
+  addEventListener('pointerdown', inputKind('pointer'), true);
+  addEventListener('keydown', inputKind('key'), true);
   const app = document.querySelector<HTMLElement>('#app')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#globe')!;
   const { data, geometry } = await loadWorld(

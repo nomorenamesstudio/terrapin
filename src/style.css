@@ -1218,3 +1218,46 @@ a:focus-visible {
   padding: 6px 2px;
   font-size: 13px;
 }
+
+:root[data-input='pointer'] :is(#app, button, a, dialog):focus-visible {
+  outline: none;
+}
+
+/* Menu: a stable layout and short transitions, so switching mode never jumps. */
+#start-levels {
+  min-height: 52px;
+}
+
+#start-hint,
+#start-foot {
+  min-height: 2.7em;
+}
+
+#start-levels [data-mode-levels] {
+  animation: menu-in 0.22s ease-out;
+}
+
+.choices button {
+  transition:
+    background-color 0.18s,
+    box-shadow 0.18s,
+    color 0.18s,
+    opacity 0.18s;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #start-levels [data-mode-levels] {
+    animation: none;
+  }
+
+  .choices button {
+    transition: none;
+  }
+}
