@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/header.png" alt="Terrapin: a 3D globe with toothpick flags planted across Europe, beside the Terrapin wordmark" width="100%"></p>
+<p align="center"><img src="docs/images/header.png" alt="The Terrapin icon, a flag planted at the North Pole, and the Terrapin wordmark, over a darkened globe of Europe" width="100%"></p>
 
 # Terrapin: find the country for the flag
 
