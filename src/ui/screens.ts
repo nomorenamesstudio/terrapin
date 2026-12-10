@@ -52,6 +52,7 @@ export function createStartScreen(opts: {
     <button id="btn-stats" class="corner" type="button" aria-label="Statistics">${icon('stats')}</button>
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
+      <img id="start-logo" src="/icon-disc.svg" alt="" width="73" height="73">
       <h1 id="start-title">Terrapin</h1>
       <div id="start-region-pick">
         <button id="start-regions" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="start-region-list" aria-label="Region" data-value="${opts.region}">

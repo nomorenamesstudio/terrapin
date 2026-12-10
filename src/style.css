@@ -630,15 +630,23 @@ a:focus-visible {
 #start-screen .sheet {
   height: 100%;
   overflow-y: auto;
-  /* Top-anchored: switching mode only moves what is below the mode row (the Start button). */
-  justify-content: flex-start;
+  /* Safe centre: every mode reserves the same level row, so the menu stays put;
+     if it ever overflows it starts at the top instead of clipping. */
+  justify-content: safe center;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  padding-top: calc(env(safe-area-inset-top, 0px) + clamp(16px, 16vh, 140px));
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
 }
 
-/* Start: title, three level tiles, one explanatory line, primary Start. */
+/* Start: icon, title, three level tiles, one explanatory line, primary Start. */
+
+#start-logo {
+  display: block;
+  width: 73px;
+  height: 73px;
+  margin: 0 auto 12px;
+}
 
 #start-title {
   margin: 0 0 28px;
@@ -672,12 +680,20 @@ a:focus-visible {
   margin-bottom: 16px;
 }
 
+/* Every mode's row shares one grid cell: the tallest reserves the height, so a
+   centred menu does not jump when Practice has no row and Timed/Zen do. */
+#start-levels {
+  display: grid;
+}
+
 #start-levels [data-mode-levels] {
+  grid-area: 1 / 1;
   width: 100%;
 }
 
 #start-levels [data-mode-levels][hidden] {
-  display: none;
+  display: flex;
+  visibility: hidden;
 }
 
 /* Region: a custom dropdown so every choice shows its globe. */
@@ -1260,6 +1276,11 @@ a:focus-visible {
     padding-right: 20px;
   }
 
+  #start-logo {
+    width: 62px;
+    height: 62px;
+  }
+
   #start-title {
     margin-bottom: 24px;
     font-size: 48px;
@@ -1314,8 +1335,9 @@ a:focus-visible {
   outline: none;
 }
 
-/* Menu: a stable layout and short transitions, so switching mode never jumps. */
-#start-levels [data-mode-levels] {
+/* Menu: a stable layout and short transitions, so switching mode never jumps.
+   The selector starts matching when `hidden` is removed, which restarts the fade. */
+#start-levels [data-mode-levels]:not([hidden]) {
   animation: menu-in 0.22s ease-out;
 }
 
