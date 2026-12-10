@@ -59,7 +59,7 @@ export function createStatsScreen(opts: {
       </section>
       <section class="settings-group" aria-labelledby="stats-graph-title">
         <h2 id="stats-graph-title">Times over runs</h2>
-        <div id="stats-region" class="choices" role="group" aria-label="Region"></div>
+        <div id="stats-region" class="choices stats-regions" role="group" aria-label="Region"></div>
         <div id="stats-level" class="choices stats-levels" role="group" aria-label="Level"></div>
         <p id="stats-trend" class="stats-trend" aria-live="polite"></p>
         <p id="stats-chart-summary" class="settings-hint"></p>
@@ -194,35 +194,19 @@ export function createStatsScreen(opts: {
 
   const renderGraph = (): void => {
     const times = timesFor(data, selectedRegion, selectedLevel);
-    trend.textContent = trendOf(times).text;
+    // The empty message lives inside the chart, so the trend paragraph carries it
+    // only for screen readers (its live region announces the change).
+    const emptyText = `No ${LEVEL_LABEL[selectedLevel]} runs in ${
+      REGION_LABEL[selectedRegion]
+    } yet`;
+    trend.classList.toggle('sr-only', times.length === 0);
+    trend.textContent = times.length === 0 ? emptyText : trendOf(times).text;
     renderTable(times);
     chart.replaceChildren();
-    if (times.length === 0) {
-      chartSummary.textContent = '';
-      const empty = document.createElement('p');
-      empty.className = 'stats-empty';
-      empty.textContent = 'No finished runs to graph yet.';
-      chart.append(empty);
-      return;
-    }
-
-    const fastest = Math.min(...times);
-    const slowest = Math.max(...times);
-    chartSummary.textContent = `${times.length} ${
-      times.length === 1 ? 'run' : 'runs'
-    } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
 
     const width = 320;
     const height = 176;
     const plot = { left: 48, top: 24, right: 300, bottom: 148 };
-    // Slower times sit at the top and faster at the bottom, so an improving run
-    // makes the line fall, matching the "getting faster" wording.
-    const points = graphPoints(
-      times,
-      plot.right - plot.left,
-      plot.bottom - plot.top,
-      8,
-    ).map((p) => ({ x: p.x + plot.left, y: p.y + plot.top }));
     const root = svg('svg');
     root.setAttribute('viewBox', `0 0 ${width} ${height}`);
     root.setAttribute('aria-hidden', 'true');
@@ -241,6 +225,47 @@ export function createStatsScreen(opts: {
     yAxis.setAttribute('y2', String(plot.bottom));
     yAxis.setAttribute('class', 'axis');
     root.append(axis, yAxis);
+
+    if (times.length === 0) {
+      chartSummary.textContent = '';
+      const centre = (plot.left + plot.right) / 2;
+      // A faint rule keeps the plot area recognisable, so nothing jumps when data arrives.
+      const placeholder = svg('line');
+      placeholder.setAttribute('x1', String(plot.left));
+      placeholder.setAttribute('y1', String((plot.top + plot.bottom) / 2));
+      placeholder.setAttribute('x2', String(plot.right));
+      placeholder.setAttribute('y2', String((plot.top + plot.bottom) / 2));
+      placeholder.setAttribute('class', 'stats-empty-line');
+      const message = svg('text');
+      message.setAttribute('class', 'stats-empty-message');
+      message.setAttribute('x', String(centre));
+      message.setAttribute('y', '74');
+      message.setAttribute('text-anchor', 'middle');
+      message.textContent = emptyText;
+      const hint = svg('text');
+      hint.setAttribute('class', 'stats-empty-hint');
+      hint.setAttribute('x', String(centre));
+      hint.setAttribute('y', '102');
+      hint.setAttribute('text-anchor', 'middle');
+      hint.textContent = 'Finish a Timed run to see your times here.';
+      root.append(placeholder, message, hint);
+      chart.append(root);
+      return;
+    }
+
+    const fastest = Math.min(...times);
+    const slowest = Math.max(...times);
+    chartSummary.textContent = `${times.length} ${
+      times.length === 1 ? 'run' : 'runs'
+    } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
+    // Slower times sit at the top and faster at the bottom, so an improving run
+    // makes the line fall, matching the "getting faster" wording.
+    const points = graphPoints(
+      times,
+      plot.right - plot.left,
+      plot.bottom - plot.top,
+      8,
+    ).map((p) => ({ x: p.x + plot.left, y: p.y + plot.top }));
 
     const label = (cls: string, text: string, x: number, y: number, anchor: string): void => {
       const node = svg('text');
