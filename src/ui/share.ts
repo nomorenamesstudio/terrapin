@@ -33,8 +33,8 @@ export const INSET = {
   zoom: 1.1, // the globe fills most of the circle, so it reads as a little planet
   cloth: 28, // planted flag cloth height inside an inset
 } as const;
-/** The player's card choice: theme and globe style. */
-export type CardLook = { theme: 'dark' | 'light'; style: 'atlas' | 'lowpoly' };
+/** The player's card choice: theme and globe style (starts as the run's live style). */
+export type CardLook = { theme: 'dark' | 'light'; style: 'atlas' | 'lowpoly' | 'cork' };
 export const DEFAULT_LOOK: CardLook = { theme: 'dark', style: 'atlas' };
 
 type Palette = { bg: string; clear: string; text: string; accent: string; pill: string; line: string };
@@ -152,15 +152,17 @@ export function layoutWorldMarks<T extends { x: number; y: number }>(
 }
 
 type CardGlobe = {
+  // A renderer may need to load a globe (Cork) before it can draw, so the card
+  // awaits the renderer each time.
   renderCard(
     width: number,
     height: number,
     view: View,
     look?: CardLook,
-  ): {
+  ): Promise<{
     canvas: HTMLCanvasElement;
     project(p: LonLat): { x: number; y: number; visible: boolean };
-  };
+  }>;
 };
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -220,7 +222,7 @@ export async function buildCard(opts: {
   if (worldCardMode(opts.region) === 'flat' && opts.countries?.length) {
     await drawFlatWorld(x, opts, p);
   } else {
-    const { canvas: globeCanvas, project } = opts.globe.renderCard(
+    const { canvas: globeCanvas, project } = await opts.globe.renderCard(
       CARD.width,
       CARD.globeHeight,
       REGION_CARD[opts.region],
@@ -246,7 +248,7 @@ export async function buildCard(opts: {
 
     // Far-away flags get their own little planet, drawn first so a European flag can
     // never be covered by an inset.
-    drawInsets(x, opts.globe, outside, opts.name, look, p);
+    await drawInsets(x, opts.globe, outside, opts.name, look, p);
     for (const pin of inside) {
       const h = PIN.height * scale;
       const w = h * (pin.img.naturalWidth / pin.img.naturalHeight);
@@ -364,22 +366,23 @@ async function drawFlatWorld(
   }
 }
 
-function drawInsets(
+async function drawInsets(
   x: CanvasRenderingContext2D,
   globe: CardGlobe,
   pins: { mark: { code: string; at: LonLat }; img: HTMLImageElement }[],
   name: (code: string) => string,
   look: CardLook,
   p: Palette,
-): void {
+): Promise<void> {
   if (pins.length === 0) return;
   const slots = insetCentres(pins.length);
   const scale = INSET.cloth / PIN.clothHeight;
   const h = PIN.height * scale;
   const r = INSET.radius;
-  pins.slice(0, INSET.max).forEach((pin, i) => {
+  for (let i = 0; i < Math.min(pins.length, INSET.max); i++) {
+    const pin = pins[i];
     const slot = slots[i];
-    const mini = globe.renderCard(INSET.diameter, INSET.diameter, {
+    const mini = await globe.renderCard(INSET.diameter, INSET.diameter, {
       lon: pin.mark.at[0],
       lat: pin.mark.at[1],
       zoom: INSET.zoom,
@@ -418,7 +421,7 @@ function drawInsets(
     x.fill();
     x.fillStyle = p.text;
     x.fillText(label, slot.x, pillTop + 21, INSET.diameter - 28);
-  });
+  }
   if (pins.length > INSET.max) {
     x.textAlign = 'center';
     x.font = '800 30px Figtree';

@@ -83,7 +83,8 @@ async function main(): Promise<void> {
   let extras: ExtraCode[] = params.extras ?? loadExtras();
   let crimea: CrimeaChoice = loadCrimeaChoice();
   let rules = RULES[level];
-  let cardLook = loadCardLook();
+  let globeStyle = loadGlobeStyle();
+  let cardLook = loadCardLook(globeStyle);
   let hintsOn = loadHints();
   let hintCode: string | null = null;
   let flagShownAt = 0;
@@ -99,7 +100,6 @@ async function main(): Promise<void> {
   // Theme and globe style are applied before the first rendered frame; the inline loader
   // script already set the page's theme so there is no flash of the wrong one.
   let themeChoice = loadThemeChoice();
-  let globeStyle = loadGlobeStyle();
   let styleBusy = false;
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const applyTheme = (): void => {
@@ -423,6 +423,7 @@ async function main(): Promise<void> {
     clearInterval(timer);
     run = null;
     shareGen += 1; // a card still rendering belongs to the previous run
+    cardLook = { ...cardLook, style: globeStyle }; // the card starts as the live globe
     shareFile = null;
     sharePending = Promise.resolve(null);
     lastReplay = null;
@@ -689,21 +690,29 @@ async function main(): Promise<void> {
     if (!replay || !stats) return;
     const gen = ++shareGen;
     shareFile = null;
-    sharePending = buildCard({
-      globe,
-      marks: correctMarks(replay, lastOrder),
-      pinImage,
-      name: (code) => names.get(code) ?? code,
-      countries: active.countries,
-      totalMs: stats.totalMs,
-      level: stats.level,
-      region,
-      total: stats.total,
-      misses: stats.misses,
-      seed: replay.seed,
-      look: cardLook,
-    })
-      .then((blob) => new File([blob], 'terrapin.png', { type: 'image/png' }))
+    sharePending = (async () => {
+      const look = { ...cardLook };
+      // A Cork card needs a renderer. When it cannot be had, Atlas draws the card and
+      // the dialog is repainted with Atlas selected once this file arrives.
+      if (!(await globe.prepareCardStyle(look.style))) look.style = 'atlas';
+      if (gen !== shareGen) return null; // a newer card choice superseded this one
+      if (look.style !== cardLook.style) cardLook = { ...cardLook, style: look.style };
+      return buildCard({
+        globe,
+        marks: correctMarks(replay, lastOrder),
+        pinImage,
+        name: (code) => names.get(code) ?? code,
+        countries: active.countries,
+        totalMs: stats.totalMs,
+        level: stats.level,
+        region,
+        total: stats.total,
+        misses: stats.misses,
+        seed: replay.seed,
+        look,
+      });
+    })()
+      .then((blob) => (blob ? new File([blob], 'terrapin.png', { type: 'image/png' }) : null))
       .catch(() => null)
       .then((file) => {
         if (gen !== shareGen) return null; // a newer run has started

@@ -142,15 +142,17 @@ export function saveReticle(choice: ReticleChoice): void {
 
 const CARD_LOOK_KEY = 'terrapin.cardLook';
 
-/** The share card's theme and globe style, `dark-atlas` by default. */
-export function loadCardLook(): CardLook {
-  const [theme, style] = (read(CARD_LOOK_KEY) ?? '').split('-');
+/** The share card's remembered theme, with the style taken from the live globe. */
+export function loadCardLook(style: GlobeStyle = DEFAULT_GLOBE_STYLE): CardLook {
+  // Older values stored `theme-style`; only the theme segment is kept now.
+  const theme = (read(CARD_LOOK_KEY) ?? '').split('-')[0];
   return {
     theme: theme === 'light' ? 'light' : 'dark',
-    style: style === 'lowpoly' ? 'lowpoly' : 'atlas',
+    style,
   };
 }
 
 export function saveCardLook(look: CardLook): void {
-  write(CARD_LOOK_KEY, `${look.theme}-${look.style}`);
+  // The style follows the live globe, so only the theme is remembered.
+  write(CARD_LOOK_KEY, look.theme);
 }

@@ -909,10 +909,12 @@ export function createGlobe(
     height: number,
     view: View,
     look?: CardLook,
-  ): {
+  ): Promise<{
     canvas: HTMLCanvasElement;
     project(p: LonLat): { x: number; y: number; visible: boolean };
-  };
+  }>;
+  /** Make a card in this style possible; false means the card must fall back to Atlas. */
+  prepareCardStyle(style: GlobeStyle): Promise<boolean>;
   onReset(cb: () => void): void;
   stats(): { calls: number; triangles: number };
   painted(): number;
@@ -981,6 +983,10 @@ export function createGlobe(
         globe.setStartView(startView);
         globe.setView(view);
         for (const code of fills) globe.fillCountry(code);
+        if (cardCork) {
+          cardCork.dispose(); // the live globe now draws the card too
+          cardCork = null;
+        }
         cork = globe;
         corkCanvas = el;
         canvas.style.visibility = 'hidden';
@@ -994,6 +1000,63 @@ export function createGlobe(
       }
     })();
     return loading;
+  };
+
+  // A card-only Cork globe for runs played on Atlas or Low-poly: detached, never
+  // shown, and kept after the first card so its textures are not fetched again.
+  let cardCork: CorkGlobe | null = null;
+  let cardCorkLoading: Promise<CorkGlobe | null> | null = null;
+
+  const syncCardCork = (globe: CorkGlobe): void => {
+    globe.setPlayable(playable);
+    globe.setCountries(active());
+    globe.setMicrostatesEnlarged(microstatesEnlarged);
+    globe.setCrimea(crimea);
+    globe.setBordersVisible(bordersVisible);
+    globe.setTheme(theme);
+    globe.setStartView(startView);
+    globe.reset(); // replay the current run's fills, never an older run's
+    for (const code of fills) globe.fillCountry(code);
+  };
+
+  const loadCardCork = (): Promise<CorkGlobe | null> => {
+    if (cork) return Promise.resolve(cork);
+    if (cardCork) return Promise.resolve(cardCork);
+    if (cardCorkLoading) return cardCorkLoading;
+    cardCorkLoading = (async () => {
+      const el = document.createElement('canvas'); // detached: no live canvas is touched
+      try {
+        const { createCorkGlobe } = await import('./cork-globe');
+        const globe = await createCorkGlobe(el, active(), prepared, {
+          minZoom: MIN_ZOOM,
+          segments: 192,
+          rings: 96,
+          flat: true,
+          animate: false,
+          theme,
+          crimea,
+          vatican: playable.has('VA'),
+          grayUnplayable: true,
+          bordersVisible,
+          microstatesEnlarged,
+          startView,
+          coastStrength: 0.48,
+        });
+        if (cork) {
+          globe.dispose(); // the live globe can draw the card with its own paint state
+          return cork;
+        }
+        cardCork = globe;
+        syncCardCork(globe);
+        return globe;
+      } catch (error) {
+        console.error(error);
+        return null;
+      } finally {
+        cardCorkLoading = null;
+      }
+    })();
+    return cardCorkLoading;
   };
 
   return {
@@ -1096,9 +1159,20 @@ export function createGlobe(
     project(p: LonLat): { x: number; y: number; visible: boolean } {
       return (cork ?? atlas).project(p);
     },
-    renderCard(width: number, height: number, v: View, look?: CardLook) {
-      // The poster is drawn by the Atlas renderer in the card's look, whatever is on screen.
+    async renderCard(width: number, height: number, v: View, look?: CardLook) {
+      // Cork cards use the live paint state when Cork is playing; otherwise a card-only
+      // globe prepared by prepareCardStyle draws them. Everything else is Atlas.
+      const style = look?.style ?? 'atlas';
+      const source = style === 'cork' ? (cork ?? cardCork) : null;
+      if (source) return source.renderCard(width, height, v, look?.theme ?? 'dark');
       return atlas.renderCard(width, height, v, look);
+    },
+    async prepareCardStyle(next: GlobeStyle): Promise<boolean> {
+      if (next !== 'cork' || cork) return true;
+      const globe = await loadCardCork();
+      if (!globe) return false;
+      if (globe !== cork) syncCardCork(globe);
+      return true;
     },
     onReset(cb: () => void): void {
       resetCallbacks.push(cb);

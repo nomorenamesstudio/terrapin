@@ -223,9 +223,10 @@ test('Share downloads a 1080x1350 PNG and copies the seed-plus-level link when n
   await expect(page.locator('#flag-name')).toHaveText(nameOf.get(order[0])!);
 });
 
-test('the share card look can be set to Light and Low-poly, with a preview, and is remembered', async ({
+test('the share card look can be set to Light, Low-poly and Cork, with a preview, and only the theme is remembered', async ({
   page,
 }) => {
+  test.setTimeout(300_000); // Cork loads on first use
   await fullRun(page);
   await page.locator('#btn-end-share').click();
   const preview = page.locator('#share-preview');
@@ -244,12 +245,30 @@ test('the share card look can be set to Light and Low-poly, with a preview, and 
   const dark = await corner();
   expect(Math.max(...dark)).toBeLessThan(40); // dark card background
 
+  // The card starts as the live style, which was Atlas for this run.
+  await expect(page.locator('#share-style [data-style="atlas"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
   const before = await preview.getAttribute('src');
   await page.locator('#share-theme [data-theme="light"]').click();
   await page.locator('#share-style [data-style="lowpoly"]').click();
   await expect(preview).not.toHaveAttribute('src', before!);
   await expect(page.locator('#btn-share-go')).toBeEnabled();
   expect(Math.min(...(await corner()))).toBeGreaterThan(180); // light card background
-  expect(await page.evaluate(() => localStorage.getItem('terrapin.cardLook'))).toBe('light-lowpoly');
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.cardLook'))).toBe('light');
   await expect(page.locator('#share-theme [data-theme="light"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Cork is not loaded for this Atlas run: it loads for the card while Share waits.
+  const lowpoly = await preview.getAttribute('src');
+  await page.locator('#share-style [data-style="cork"]').click();
+  await expect(page.locator('#btn-share-go')).toBeDisabled();
+  await expect(preview).not.toHaveAttribute('src', lowpoly!, { timeout: 180_000 });
+  await expect(page.locator('#btn-share-go')).toBeEnabled({ timeout: 180_000 });
+  await expect(page.locator('#share-style [data-style="cork"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.cardLook'))).toBe('light');
 });

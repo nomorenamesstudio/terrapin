@@ -2,7 +2,7 @@
 // so a phone can show which step holds the page still.
 const marks: [string, number][] = [];
 // read at load: the app rewrites the address bar on some choices
-const TIMING = new URLSearchParams(location.search).has('timing');
+const TIMING = typeof location !== 'undefined' && new URLSearchParams(location.search).has('timing');
 let last = 0;
 
 /**

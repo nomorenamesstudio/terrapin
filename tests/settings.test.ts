@@ -5,11 +5,13 @@ import {
   GLOBE_STYLE_KEY,
   GLOBE_STYLES,
   THEME_KEY,
+  loadCardLook,
   loadGlobeStyle,
   loadThemeChoice,
   parseGlobeStyle,
   parseThemeChoice,
   resolveTheme,
+  saveCardLook,
   saveGlobeStyle,
   saveThemeChoice,
 } from '../src/settings';
@@ -75,6 +77,21 @@ describe('settings values', () => {
     vi.stubGlobal('localStorage', fakeStore({ [THEME_KEY]: 'sepia', [GLOBE_STYLE_KEY]: 'nope' }));
     expect(loadThemeChoice()).toBe('system');
     expect(loadGlobeStyle()).toBe('atlas');
+  });
+
+  it('remembers only the card theme and takes the style from the live globe', () => {
+    const store = fakeStore();
+    vi.stubGlobal('localStorage', store);
+    expect(loadCardLook('cork')).toEqual({ theme: 'dark', style: 'cork' });
+    saveCardLook({ theme: 'light', style: 'cork' });
+    expect(store.data.get('terrapin.cardLook')).toBe('light');
+    expect(loadCardLook('lowpoly')).toEqual({ theme: 'light', style: 'lowpoly' });
+
+    // Older values stored `theme-style`; their theme still parses.
+    vi.stubGlobal('localStorage', fakeStore({ 'terrapin.cardLook': 'light-lowpoly' }));
+    expect(loadCardLook('atlas')).toEqual({ theme: 'light', style: 'atlas' });
+    vi.stubGlobal('localStorage', fakeStore({ 'terrapin.cardLook': 'sepia-cork' }));
+    expect(loadCardLook('cork')).toEqual({ theme: 'dark', style: 'cork' });
   });
 
   it('survives a storage that throws on every access', () => {

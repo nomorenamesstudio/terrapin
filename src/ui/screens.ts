@@ -308,6 +308,7 @@ export function createEndScreen(opts: {
       <div id="share-style" class="choices" role="group" aria-label="Card globe">
         <button type="button" data-style="atlas">${icon('atlas')}<span>Atlas</span></button>
         <button type="button" data-style="lowpoly">${icon('lowpoly')}<span>Low-poly</span></button>
+        <button type="button" data-style="cork">${icon('cork')}<span>Cork</span></button>
       </div>
       <button id="btn-share-go" class="go" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
       <button id="btn-share-close" class="quiet" type="button">Close</button>
@@ -334,6 +335,7 @@ export function createEndScreen(opts: {
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
       preview.classList.remove('pending');
+      paintLook(); // a failed Cork load has fallen back to Atlas by now
       goBtn.disabled = false;
     });
   };

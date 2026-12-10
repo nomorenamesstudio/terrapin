@@ -207,6 +207,13 @@ export type CorkGlobe = {
   cameraDistance(): number;
   painted(): number;
   project(p: LonLat): { x: number; y: number; visible: boolean };
+  /** One offscreen frame at card size and view for the share card; the live view is restored. */
+  renderCard(
+    width: number,
+    height: number,
+    view: View,
+    theme: ResolvedTheme,
+  ): { canvas: HTMLCanvasElement; project(p: LonLat): { x: number; y: number; visible: boolean } };
   /** Testing hook: ids sampled from the screen-space id pass. */
   idGrid(cols: number, rows: number, box?: { x: number; y: number; w: number; h: number }): number[];
   render(): void;
@@ -432,6 +439,7 @@ export async function createCorkGlobe(
   let view: View = { ...startView };
   let dirty = true;
   let idDirty = true;
+  let cardSize: { w: number; h: number } | null = null; // set only while a share card renders
   let lastW = 0;
   let lastH = 0;
   let theme: ResolvedTheme = opts.theme ?? 'dark';
@@ -535,13 +543,13 @@ export async function createCorkGlobe(
     (idMaterial.uniforms.uCamera.value as THREE.Vector3).copy(camera.position);
     (materials.cork.uniforms.uFacetLevel as THREE.IUniform).value = zenFacetLevelForZoom(
       view.zoom,
-      canvas.clientHeight || 844,
+      cardSize?.h ?? (canvas.clientHeight || 844),
     );
   };
 
   const renderFrame = (): void => {
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = cardSize?.w ?? canvas.clientWidth;
+    const h = cardSize?.h ?? canvas.clientHeight;
     if (w === 0 || h === 0) return;
     if (w !== lastW || h !== lastH) {
       renderer.setSize(w, h, false);
@@ -588,6 +596,18 @@ export async function createCorkGlobe(
     raf = requestAnimationFrame(frame);
   };
   if (opts.animate !== false) raf = requestAnimationFrame(frame);
+  const projectWith = (
+    cam: THREE.PerspectiveCamera,
+    w: number,
+    h: number,
+    p: LonLat,
+  ): { x: number; y: number; visible: boolean } => {
+    const r = radiusAt(p[0], p[1]);
+    const dir = lonLatToVec(p);
+    const visible = dir[0] * cam.position.x + dir[1] * cam.position.y + dir[2] * cam.position.z > r;
+    const v = new THREE.Vector3(dir[0] * r, dir[1] * r, dir[2] * r).project(cam);
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, visible: visible && v.z < 1 };
+  };
   const resetCallbacks: (() => void)[] = [];
 
   const centreOf = (country: Country): LonLat => {
@@ -746,15 +766,30 @@ export async function createCorkGlobe(
       return paints.size;
     },
     project(p: LonLat): { x: number; y: number; visible: boolean } {
-      const r = radiusAt(p[0], p[1]);
-      const dir = lonLatToVec(p);
-      const visible = dir[0] * camera.position.x + dir[1] * camera.position.y + dir[2] * camera.position.z > r;
-      const v = new THREE.Vector3(dir[0] * r, dir[1] * r, dir[2] * r).project(camera);
-      return {
-        x: ((v.x + 1) / 2) * canvas.clientWidth,
-        y: ((1 - v.y) / 2) * canvas.clientHeight,
-        visible: visible && v.z < 1,
-      };
+      return projectWith(camera, canvas.clientWidth, canvas.clientHeight, p);
+    },
+    renderCard(width, height, v, cardTheme) {
+      const live = { view, theme };
+      cardSize = { w: width, h: height };
+      view = { ...v };
+      theme = cardTheme;
+      applyTheme();
+      try {
+        renderFrame();
+        // copy in the same task, before the drawing buffer is cleared
+        const out = document.createElement('canvas');
+        out.width = width;
+        out.height = height;
+        out.getContext('2d')!.drawImage(renderer.domElement, 0, 0, width, height);
+        const cam = camera.clone();
+        return { canvas: out, project: (p: LonLat) => projectWith(cam, width, height, p) };
+      } finally {
+        cardSize = null;
+        view = live.view;
+        theme = live.theme;
+        applyTheme();
+        renderFrame(); // back to the live size and view before the next paint
+      }
     },
     idGrid(cols: number, rows: number, box?: { x: number; y: number; w: number; h: number }): number[] {
       if (idDirty) renderFrame();

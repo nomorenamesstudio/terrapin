@@ -4,7 +4,7 @@ let handler: (() => void) | null = null;
 let button: HTMLButtonElement | null = null;
 
 // read at load: the app rewrites the address bar once a run starts
-const ENABLED = new URLSearchParams(location.search).has('debug');
+const ENABLED = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 
 /** The current game's skip, or null when nothing can be finished. */
 export function setDebugSkip(fn: (() => void) | null): void {
