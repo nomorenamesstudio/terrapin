@@ -91,6 +91,12 @@ body {
   pointer-events: none;
 }
 
+/* The aim dot belongs to a run: no dot over the menu or the results. */
+#app:has(#start-screen:not([hidden])) #dot,
+#app:has(#end-screen:not([hidden])) #dot {
+  display: none;
+}
+
 /* Aim options (Settings): the default dot above, then these. The Settings buttons
    draw the same shapes in .aim-sample. */
 :root[data-reticle='laser'] #dot,
