@@ -647,8 +647,10 @@ a:focus-visible {
   list-style: none;
   border: 1.5px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
   border-radius: 22px;
-  background: var(--c-bg);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  /* the same veil and rules as the rest of the menu */
+  background: var(--c-veil);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   animation: menu-in 0.16s ease-out;
 }
 
@@ -666,9 +668,11 @@ a:focus-visible {
   color: var(--c-cream);
   font-weight: 600;
   font-size: 16px;
+  opacity: 0.65;
 }
 
 #start-region-list li[aria-selected='true'] {
+  opacity: 1;
   background: color-mix(in srgb, var(--c-accent-ink) 8%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--c-accent-ink);
   color: var(--c-accent-ink);
