@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/header.png" alt="The Terrapin icon, a flag planted at the North Pole, and the Terrapin wordmark, over a darkened globe of Europe" width="100%"></p>
+<p align="center"><img src="docs/images/header.png" alt="The Terrapin icon and wordmark over the game's globe, fading into the menu's light veil" width="100%"></p>
 
 # Terrapin: find the country for the flag
 
