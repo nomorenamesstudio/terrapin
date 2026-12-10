@@ -92,7 +92,7 @@ const SIZE = 160;
 const R = 75;
 const C = SIZE / 2;
 export const TILT = 23.4;
-const FRAMES = 32;
+const FRAMES = 64;
 const COLS = 8;
 
 // Screen offset of the tilted north pole from the globe's centre, for a globe shown
@@ -152,7 +152,7 @@ async function globeSheet(): Promise<number> {
     body += `<g transform="translate(${(i % COLS) * SIZE},${Math.floor(i / COLS) * SIZE})">${lowpoly((i * 360) / FRAMES)}</g>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COLS * SIZE}" height="${rows * SIZE}">${body}</svg>`;
   const info = await sharp(Buffer.from(svg), { limitInputPixels: false })
-    .webp({ quality: 70, alphaQuality: 80 })
+    .webp({ quality: 50, alphaQuality: 70 })
     .toFile(`${OUT}/globe-tilt.webp`);
   console.log(`globe-tilt.webp ${info.width}x${info.height} ${info.size} bytes`);
   return info.size;

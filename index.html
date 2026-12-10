@@ -63,9 +63,9 @@
       .globe-frame { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
       /* Every animation below moves or fades a whole HTML element: Safari can run those
          while the main thread is busy. */
-      .globe-spin { width: 800%; opacity: 0; animation: loader-globe-x 1.2s steps(8) infinite; }
+      .globe-spin { width: 800%; opacity: 0; animation: loader-globe-x 0.8s steps(8) infinite; }
       .globe-spin img { display: block; width: 100%; height: auto;
-        animation: loader-globe-y 4.8s steps(4) infinite; }
+        animation: loader-globe-y 6.4s steps(8) infinite; } /* 64 frames, 10 per second */
       .loader-globe.ready .globe-fallback { opacity: 0; }
       .loader-globe.ready .globe-spin { opacity: 1; }
       /* The toothpick is stuck in the tilted North Pole, so it leans with the axis (23.4deg). */

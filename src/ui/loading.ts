@@ -55,11 +55,28 @@ export function createLoading(id: string, label: string, text: string): { remove
   reveal(cloth.querySelector('img')!, cloth);
   return {
     remove(): void {
-      // Fade out over the first drawn frame instead of cutting to it.
-      requestAnimationFrame(() => {
-        el.classList.add('leaving');
-        setTimeout(() => el.remove(), 400);
-      });
+      closeLoader(el);
     },
   };
+}
+
+/**
+ * Close a loader with a circle that shrinks into its globe, revealing the screen
+ * behind it. Used by the first-load loader and the cork one.
+ */
+export function closeLoader(el: HTMLElement): void {
+  const g = el.querySelector('.loader-globe')?.getBoundingClientRect();
+  const at = g ? `${g.left + g.width / 2}px ${g.top + g.height / 2}px` : '50% 50%';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.remove();
+    return;
+  }
+  el.style.pointerEvents = 'none';
+  el.style.clipPath = `circle(150vmax at ${at})`;
+  // after one frame, so the first frame of what is behind is drawn before it shows
+  requestAnimationFrame(() => {
+    el.style.transition = 'clip-path 0.7s cubic-bezier(0.65, 0, 0.35, 1)';
+    el.style.clipPath = `circle(0px at ${at})`;
+    setTimeout(() => el.remove(), 750);
+  });
 }

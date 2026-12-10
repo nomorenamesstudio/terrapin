@@ -3,7 +3,7 @@ import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
 import { PRACTICE_RULES, RULES, parseParams } from './game/rules';
-import { createLoading, preloadLoading } from './ui/loading';
+import { closeLoader, createLoading, preloadLoading } from './ui/loading';
 import { createLabels } from './globe/labels';
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
@@ -874,7 +874,8 @@ async function main(): Promise<void> {
   }
   globe.render();
   overlay();
-  document.querySelector('#loader')?.remove();
+  const loader = document.querySelector<HTMLElement>('#loader');
+  if (loader) closeLoader(loader);
   if (mode === 'zen') preloadLoading();
 }
 

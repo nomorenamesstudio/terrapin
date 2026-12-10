@@ -17,7 +17,7 @@ async function iceCentroids(): Promise<Frame[]> {
     .raw()
     .toBuffer({ resolveWithObject: true });
   const frames: Frame[] = [];
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 64; i++) {
     const x0 = (i % 8) * SIZE;
     const y0 = Math.floor(i / 8) * SIZE;
     let sx = 0;

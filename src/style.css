@@ -1162,7 +1162,6 @@ a:focus-visible {
 /* Zen's calm loading screen, and Cork's copy when a style switch fetches its assets. */
 #zen-loading,
 #cork-loading {
-  transition: opacity 0.35s ease;
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -1173,12 +1172,6 @@ a:focus-visible {
   font-family: var(--font-body);
   text-align: center;
   padding: 24px;
-}
-
-#zen-loading.leaving,
-#cork-loading.leaving {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .zen-loading-inner {

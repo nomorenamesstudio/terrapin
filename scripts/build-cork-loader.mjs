@@ -1,6 +1,6 @@
-// Bakes the Zen/Cork loading globe from the real Cork renderer: 32 frames of the cork
+// Bakes the Zen/Cork loading globe from the real Cork renderer: 64 frames of the cork
 // globe turning, tilted like the first-load loader (lean toward the viewer, then a roll),
-// in the same 8x4 sheet of 160px frames, so the loader's CSS animates it unchanged.
+// in the same 8x8 sheet of 160px frames, so the loader's CSS animates it unchanged.
 // Run against the test build: npm run build:test, npx vite preview --outDir dist-test --port 4180,
 // then node scripts/build-cork-loader.mjs
 import sharp from 'sharp';
@@ -11,7 +11,7 @@ const TILT = 23.4; // the roll, as on the first-load loader
 // The camera's lean toward the viewer. Perspective pushes the pole toward the limb, so the
 // lean is larger than the loader's orthographic 23.4 degrees to keep the pole on the disc.
 const LEAN = 45;
-const FRAMES = 32;
+const FRAMES = 64;
 const COLS = 8;
 const SIZE = 160;
 const R = 75;
@@ -72,7 +72,7 @@ for (let k = 0; k < FRAMES; k++) {
 }
 await sharp({ create: { width: COLS * SIZE, height: (FRAMES / COLS) * SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
   .composite(frames)
-  .webp({ quality: 80, alphaQuality: 90 })
+  .webp({ quality: 65, alphaQuality: 85 })
   .toFile('public/loader/cork-tilt.webp');
 
 // The pole in the 150px shown frame (the 160px sprite is drawn at 150px).
