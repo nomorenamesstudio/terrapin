@@ -134,12 +134,12 @@ test.describe('mode switch', () => {
       'aria-pressed',
       'true',
     );
-    await expect(page.locator('#start-hint')).toHaveText('Flag with the country name');
-    await expect(page.locator('#start-foot')).toContainText('Progress saved');
+    await expect(page.locator('#start-hint')).toContainText('Flag with the country name');
+    await expect(page.locator('#start-hint')).toContainText('Progress saved');
     await noAxeViolations(page);
 
     await page.locator('#start-levels button[data-zen-level="normal"]').click();
-    await expect(page.locator('#start-hint')).toHaveText('Flag only');
+    await expect(page.locator('#start-hint')).toContainText('Flag only');
 
     await page.reload();
     await expect(page.locator('#loader')).toHaveCount(0);

@@ -148,7 +148,7 @@ test('World view checkboxes and the Crimea radio apply live, persist, and keep t
   await resetSettings(page);
   const state = () => page.evaluate(() => window.__terrapin.state());
   expect((await state()).total).toBe(EUROPE.length);
-  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
+  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${EUROPE.length})`);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.locator('#settings-screen');
@@ -162,7 +162,7 @@ test('World view checkboxes and the Crimea radio apply live, persist, and keep t
   const withBoth = activeCodes('europe', ['VA', 'XK']).length;
   expect((await state()).total).toBe(withBoth);
   await page.keyboard.press('Escape');
-  await expect(page.locator('#start-foot')).toContainText(`Europe, ${withBoth} flags`);
+  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${withBoth})`);
 
   await page.reload();
   await expect(page.locator('#loader')).toHaveCount(0);
@@ -177,7 +177,7 @@ test('World view checkboxes and the Crimea radio apply live, persist, and keep t
   await expect.poll(async () => (await state()).crimea).toBe('russia');
   expect(await page.evaluate(() => localStorage.getItem('terrapin.crimea'))).toBe('russia');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
+  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${EUROPE.length})`);
 
   // A new region uses the same extras set; Asia has the other two extras.
   await page.locator('#start-regions').selectOption('asia');
@@ -197,7 +197,7 @@ test('a share link applies validated extras to that visit only and never saves t
     'VA',
     'XK',
   ]);
-  await expect(page.locator('#start-foot')).toContainText(`Europe, ${expected} flags`);
+  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${expected})`);
   expect(await page.evaluate(() => localStorage.getItem('terrapin.extras'))).toBeNull();
 
   // Bad link values are dropped, never become HTML, and leave the default set.

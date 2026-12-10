@@ -206,7 +206,7 @@ test('the flag in hand is a toothpick: left-edge stick ending in a point above t
 }) => {
   await page.goto(`/?seed=${SEED}&level=easy`);
   // the level explanation lives on the start screen, not over the game
-  await expect(page.locator('#start-hint')).toHaveText('Country names and borders shown');
+  await expect(page.locator('#start-hint')).toContainText('Country names and borders shown');
   await page.getByRole('button', { name: 'Start' }).click();
   // the pin is drawn asynchronously (raster -> folds -> data URL); wait for the pixels
   await page.waitForFunction(() => {
@@ -482,11 +482,11 @@ test('an unknown region falls back to Europe; World starts a 193-flag run', asyn
   await page.goto('/?region=mars&level=easy');
   await expect(page.locator('#loader')).toHaveCount(0);
   expect(await page.evaluate(() => window.__terrapin.state().region)).toBe('europe');
-  await expect(page.locator('#start-foot')).toContainText(`Europe, ${EUROPE.length} flags`);
+  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${EUROPE.length})`);
 
   await page.locator('#start-regions').selectOption('world');
   const worldCount = activeCodes('world', DEFAULT_EXTRAS).length;
-  await expect(page.locator('#start-foot')).toContainText(`World, ${worldCount} flags`);
+  await expect(page.locator('#start-regions option[value="world"]')).toHaveText(`World (${worldCount})`);
   await page.getByRole('button', { name: 'Start' }).click();
   const state = await page.evaluate(() => window.__terrapin.state());
   expect(state.region).toBe('world');
@@ -510,14 +510,14 @@ test('best times are per region, and the v1 Europe best still shows under all fo
   });
   await page.reload();
   await expect(page.locator('#loader')).toHaveCount(0);
-  await expect(page.locator('#start-foot')).toContainText(formatTime(61000)); // legacy Europe key
+  await expect(page.locator('#start-hint')).toContainText(formatTime(61000)); // legacy Europe key
 
   await page.locator('#start-regions').selectOption('africa');
-  await expect(page.locator('#start-foot')).not.toContainText(formatTime(61000));
+  await expect(page.locator('#start-hint')).not.toContainText(formatTime(61000));
   await page.locator('#start-regions').selectOption('world');
-  await expect(page.locator('#start-foot')).toContainText(formatTime(120000));
+  await expect(page.locator('#start-hint')).toContainText(formatTime(120000));
   await page.locator('#start-regions').selectOption('europe');
-  await expect(page.locator('#start-foot')).toContainText(formatTime(61000));
+  await expect(page.locator('#start-hint')).toContainText(formatTime(61000));
 });
 
 

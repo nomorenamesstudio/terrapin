@@ -62,7 +62,6 @@ export function createStartScreen(opts: {
         <span id="start-region-globe" aria-hidden="true">${REGION_ICON[opts.region]}</span>
         ${icon('region')}
       </label>
-      <p id="start-foot"></p>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
         <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Speedrun</span></button>
         <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
@@ -93,7 +92,7 @@ export function createStartScreen(opts: {
   let currentLevel = opts.level;
   let currentZenLevel = opts.zenLevel;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
-  const foot = el.querySelector<HTMLElement>('#start-foot')!;
+  const regionSelect = el.querySelector<HTMLSelectElement>('#start-regions')!;
   const startLabel = el.querySelector<HTMLElement>('#btn-start span')!;
   const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
 
@@ -118,32 +117,18 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b.dataset.level === currentLevel));
     for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
-    setText(
-      hint,
-      currentMode === 'zen'
-        ? ZEN_HINT[currentZenLevel]
-        : currentMode === 'practice'
-          ? 'Names on every country, no timer'
-          : HINT[currentLevel],
-    );
-    const count = opts.countFor(currentRegion);
+    for (const o of regionSelect.options)
+      o.textContent = `${REGION_LABEL[o.value as Region]} (${opts.countFor(o.value as Region)})`;
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
     setText(startLabel, resume ? 'Continue' : 'Start');
-    if (currentMode === 'zen') {
-      setText(foot, `${REGION_LABEL[currentRegion]}, ${count} flags. Progress saved.`);
-      return;
+    let text: string;
+    if (currentMode === 'zen') text = `${ZEN_HINT[currentZenLevel]}. Progress saved.`;
+    else if (currentMode === 'practice') text = 'Names on every country, no timer. Nothing is saved.';
+    else {
+      const best = opts.bestText(currentRegion, currentLevel);
+      text = `${HINT[currentLevel]}.${best ? ` Best ${best}.` : ''}`;
     }
-    if (currentMode === 'practice') {
-      setText(foot, `${REGION_LABEL[currentRegion]}, ${count} flags. Nothing is timed or saved.`);
-      return;
-    }
-    const bestText = opts.bestText(currentRegion, currentLevel);
-    setText(
-      foot,
-      bestText
-        ? `Best ${bestText} \u00b7 ${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`
-        : `${REGION_LABEL[currentRegion]}, ${count} flags. New order every run.`,
-    );
+    setText(hint, text);
   };
   paint();
 
