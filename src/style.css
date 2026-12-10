@@ -164,6 +164,14 @@ button {
   fill: currentColor;
 }
 
+/* iOS home-screen apps report a short fixed box, leaving a strip at the bottom. */
+@media (display-mode: standalone) {
+  #app {
+    bottom: auto;
+    height: 100vh;
+  }
+}
+
 #app:focus-visible,
 button:focus-visible,
 a:focus-visible {
@@ -1258,10 +1266,10 @@ a:focus-visible {
 /* Practice keeps the clock, marked so a practice time cannot pass for a real run. */
 #hud.practice #hud-timer::after {
   content: 'Practice';
-  display: inline-block;
-  margin-left: 10px;
+  display: block; /* its own line under the clock, so it never moves with the digits */
+  width: fit-content;
+  margin: 2px auto 4px;
   padding: 3px 8px;
-  vertical-align: middle;
   border-radius: 10px;
   background: var(--c-hud-chip);
   font: 700 13px var(--font-body);
