@@ -742,7 +742,8 @@ async function main(): Promise<void> {
       const code = run.order[run.index - 1];
       stopHint(); // before the permanent fill
       pins.plant(code, [view.lon, view.lat]);
-      globe.fillCountry(code);
+      if (practiceRun) globe.paint(code, [view.lon, view.lat]);
+      else globe.fillCountry(code);
       if (run.finishedMs !== null) {
         if (practiceRun) finishPractice();
         else finish();

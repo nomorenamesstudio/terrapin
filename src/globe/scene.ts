@@ -894,6 +894,8 @@ export function createGlobe(
   setTheme(theme: ResolvedTheme): void;
   setGlobeStyle(style: GlobeStyle): Promise<boolean>;
   fillCountry(code: string): void;
+  /** Cork spreads the paint from the pin like Zen; other styles fill at once. */
+  paint(code: string, pin: LonLat): void;
   clearFill(code: string): void;
   reset(): void;
   render(): void;
@@ -956,7 +958,7 @@ export function createGlobe(
           segments: 192,
           rings: 96,
           flat: true,
-          animate: false,
+          animate: true, // Practice plays Zen's spreading paint; idle frames draw nothing
           theme,
           crimea,
           vatican: playable.has('VA'),
@@ -1063,6 +1065,11 @@ export function createGlobe(
       fills.add(code);
       atlas.fillCountry(code);
       if (cork) cork.fillCountry(code);
+    },
+    paint(code: string, pin: LonLat): void {
+      fills.add(code);
+      atlas.fillCountry(code);
+      if (cork) cork.paint(code, pin);
     },
     clearFill(code: string): void {
       fills.delete(code);
