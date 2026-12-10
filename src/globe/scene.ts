@@ -645,6 +645,33 @@ function skyTexture(theme: ResolvedTheme): THREE.Texture {
     sky.addColorStop(1, LIGHT_HORIZON);
     x.fillStyle = sky;
     x.fillRect(0, 0, w, h);
+    // Light's answer to the dark stars: soft flat clouds, each a cluster of white puffs.
+    let s = 11;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    // The view shows a small slice of this map magnified, so the clouds are drawn small.
+    for (let i = 0; i < 240; i++) {
+      const cx = rnd() * w;
+      const cy = h * (0.15 + rnd() * 0.65);
+      const size = 5 + rnd() * 12;
+      for (let j = 0; j < 7; j++) {
+        const px = cx + (rnd() - 0.5) * size * 2.6;
+        const py = cy + (rnd() - 0.5) * size * 0.5;
+        const r = size * (0.45 + rnd() * 0.55);
+        const puff = x.createRadialGradient(px, py, 0, px, py, r);
+        puff.addColorStop(0, 'rgba(255,255,255,0.7)');
+        puff.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+        puff.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = puff;
+        x.save();
+        x.translate(px, py);
+        x.scale(1, 0.55); // flatter than tall, like fair-weather cumulus
+        x.translate(-px, -py);
+        x.beginPath();
+        x.arc(px, py, r, 0, Math.PI * 2);
+        x.fill();
+        x.restore();
+      }
+    }
   }
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
