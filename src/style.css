@@ -94,6 +94,7 @@ body {
 /* Aim options (Settings): the default dot above, then these. The Settings buttons
    draw the same shapes in .aim-sample. */
 :root[data-reticle='laser'] #dot,
+:root[data-reticle='laser'] #zen-dot,
 .aim-sample[data-r='laser'] i {
   width: 6px;
   height: 6px;
@@ -104,6 +105,7 @@ body {
 
 /* An X, so no arm lines up with the vertical toothpick above it. */
 :root[data-reticle='crosshair'] #dot,
+:root[data-reticle='crosshair'] #zen-dot,
 .aim-sample[data-r='crosshair'] i {
   width: 22px;
   height: 22px;
@@ -121,6 +123,7 @@ body {
 
 /* A soft spot on the globe, as if the floating pick were casting it. */
 :root[data-reticle='shadow'] #dot,
+:root[data-reticle='shadow'] #zen-dot,
 .aim-sample[data-r='shadow'] i {
   width: 22px;
   height: 9px;
