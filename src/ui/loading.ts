@@ -6,8 +6,22 @@ import { onLoadProgress } from '../globe/progress';
 // Waving flag sheets baked by scripts/build-loader.ts (Europe only).
 const FLAGS = ['fr', 'de', 'it', 'es', 'pt', 'se', 'no', 'gr', 'pl', 'ie', 'nl', 'fi'];
 
+const flag = FLAGS[Math.floor(Math.random() * FLAGS.length)];
+const ART = ['loader/cork-tilt.webp', `loader/flags/${flag}.webp`];
+const held: HTMLImageElement[] = [];
+
+/** Fetch and decode the art ahead: when Zen starts the main thread is too busy to load it. */
+export function preloadLoading(): void {
+  if (held.length) return;
+  for (const src of ART) {
+    const img = new Image();
+    img.src = src;
+    void img.decode().catch(() => {}); // a failed preload just means the fallback circle shows
+    held.push(img);
+  }
+}
+
 export function createLoading(id: string, label: string, text: string): { remove(): void } {
-  const flag = FLAGS[Math.floor(Math.random() * FLAGS.length)];
   const el = document.createElement('div');
   el.id = id;
   el.setAttribute('role', 'region');
@@ -24,10 +38,16 @@ export function createLoading(id: string, label: string, text: string): { remove
       <div class="lw-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     </div>`;
   document.body.append(el);
+  // Preloaded art is already complete: show it at once rather than wait for a load event
+  // the busy main thread would deliver late.
+  const reveal = (img: HTMLImageElement, box: HTMLElement): void => {
+    if (img.complete && img.naturalWidth > 0) box.classList.add('ready');
+    else img.addEventListener('load', () => box.classList.add('ready'));
+  };
   const globe = el.querySelector<HTMLElement>('.loader-globe')!;
-  el.querySelector('.globe-spin img')!.addEventListener('load', () => globe.classList.add('ready'));
+  reveal(el.querySelector<HTMLImageElement>('.globe-spin img')!, globe);
   const cloth = el.querySelector<HTMLElement>('.cloth')!;
-  cloth.querySelector('img')!.addEventListener('load', () => cloth.classList.add('ready'));
+  reveal(cloth.querySelector('img')!, cloth);
   const bar = el.querySelector<HTMLElement>('.lw-bar')!;
   const fill = bar.querySelector<HTMLElement>('i')!;
   const set = (fraction: number): void => {

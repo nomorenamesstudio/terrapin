@@ -3,7 +3,7 @@ import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
 import { PRACTICE_RULES, RULES, parseParams } from './game/rules';
-import { createLoading } from './ui/loading';
+import { createLoading, preloadLoading } from './ui/loading';
 import { createLabels } from './globe/labels';
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
@@ -154,6 +154,7 @@ async function main(): Promise<void> {
     countFor: (r) => activeCodes(r, extras).length,
     zenSaved: (r, l) => loadZenProgress(r, l, extras) !== null,
     onChooseMode: (next) => {
+      if (next === 'zen') preloadLoading();
       mode = next;
       saveModeChoice(next);
       startScreen.refresh();
@@ -173,6 +174,7 @@ async function main(): Promise<void> {
   });
 
   function openSettings(): void {
+    preloadLoading(); // Cork's first switch shows the same loading screen
     settings.open();
   }
 
@@ -873,6 +875,7 @@ async function main(): Promise<void> {
   globe.render();
   overlay();
   document.querySelector('#loader')?.remove();
+  if (mode === 'zen') preloadLoading();
 }
 
 main().catch((error: unknown) => {
