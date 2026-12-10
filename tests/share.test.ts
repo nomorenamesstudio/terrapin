@@ -16,7 +16,7 @@ describe('share card insets', () => {
   it('treats a near-side flag outside the drawn globe as off-card', () => {
     const marks = [
       point(540, 500), // Europe, on the card
-      point(540, 1056), // near side, but below the 1000 px globe band
+      point(540, 1400), // near side, but below the 1350 px globe band
       point(-4, 300), // near side, but past the left edge
       point(540, 500, false), // far side, inside the frame
     ];

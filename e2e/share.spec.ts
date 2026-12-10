@@ -186,7 +186,7 @@ test('Share hands the image file to navigator.share; a cancelled sheet is not an
   expect(downloads).toBe(0);
 });
 
-test('Share downloads a 1080x1350 PNG when file sharing is missing', async ({ page }) => {
+test('Share downloads a 1080x1920 PNG when file sharing is missing', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   });
@@ -202,12 +202,12 @@ test('Share downloads a 1080x1350 PNG when file sharing is missing', async ({ pa
   const meta = await sharp(path!).metadata();
   expect(meta.format).toBe('png');
   expect(meta.width).toBe(1080);
-  expect(meta.height).toBe(1350);
+  expect(meta.height).toBe(1920);
 
   await expect(page.locator('#btn-share-go')).toHaveText('Image saved');
 });
 
-test('the share dialog keeps the card 4:5 and fits a phone at 390x844 and 375x667', async ({
+test('the share dialog keeps the card 9:16 and fits a phone at 390x844 and 375x667', async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -235,7 +235,7 @@ test('the share dialog keeps the card 4:5 and fits a phone at 390x844 and 375x66
       };
     });
     const { dialog, preview, theme, style, go, close, viewport: vp } = box;
-    expect(Math.abs(preview.w / preview.h - 4 / 5)).toBeLessThan(0.01);
+    expect(Math.abs(preview.w / preview.h - 9 / 16)).toBeLessThan(0.01);
     expect(dialog.x).toBeGreaterThanOrEqual(0);
     expect(dialog.y).toBeGreaterThanOrEqual(0);
     expect(dialog.x + dialog.w).toBeLessThanOrEqual(vp.w + 0.5);

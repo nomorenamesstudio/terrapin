@@ -421,13 +421,13 @@ a:focus-visible {
   font-size: 24px;
 }
 
-/* The card is 1080x1350 (4:5); the preview keeps that shape. It must not shrink
+/* The card is 1080x1920 (9:16); the preview keeps that shape. It must not shrink
    when the dialog is short, or the card would be squashed. */
 .share-preview {
   position: relative;
   flex: none;
-  width: min(240px, 60vw);
-  aspect-ratio: 4 / 5;
+  width: min(200px, 52vw);
+  aspect-ratio: 9 / 16;
   margin: 0 auto 4px;
   overflow: hidden;
   border-radius: 12px;
