@@ -1188,30 +1188,127 @@ a:focus-visible {
   opacity: 0.8;
 }
 
-.zen-loading-glow {
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(243, 227, 200, 0.55);
-  background: radial-gradient(circle at 38% 32%, #e6d0ae, #6f5638 65%, #2a1d12);
-  animation: zen-loading-breathe 2.6s ease-in-out infinite;
+/* A slowly turning cork globe with a flag on a toothpick, and a bar for the real download. */
+.lw-globe {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-top: 56px;
 }
 
-@keyframes zen-loading-breathe {
+.lw-sphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #b98a52;
+}
+
+.lw-spin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  /* tileable speckle: the same noise repeats, so the pan loops without a seam */
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.09' numOctaves='3' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.2  0 0 0 0 0.08  0 0 0 1.4 -0.35'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    #c99a60;
+  background-size: 240px 120px, auto;
+  animation: lw-turn 24s linear infinite;
+}
+
+.lw-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 30%, rgba(255, 236, 200, 0.35), transparent 45%),
+    radial-gradient(circle at 50% 50%, transparent 52%, rgba(20, 10, 4, 0.55) 100%);
+}
+
+.lw-pole {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 0;
+  height: 0;
+  transform: rotate(-14deg);
+  transform-origin: 0 0;
+}
+
+.lw-pick {
+  position: absolute;
+  left: -2px;
+  top: -58px;
+  width: 4px;
+  height: 64px;
+  background: linear-gradient(90deg, #f0d29b 50%, #a2763f 50%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 88%, transparent 100%);
+}
+
+.lw-cloth {
+  position: absolute;
+  left: 2px;
+  top: -56px;
+  width: 38px;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 1px;
+  transform-origin: 0 50%;
+  animation: lw-wave 2.4s ease-in-out infinite;
+}
+
+.lw-cloth img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lw-bar {
+  width: min(220px, 60vw);
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(243, 227, 200, 0.18);
+}
+
+.lw-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: #e6d0ae;
+  transform-origin: 0 50%;
+  transition: transform 0.25s ease-out;
+}
+
+@keyframes lw-turn {
+  to {
+    background-position: -240px 0, 0 0; /* one whole tile: loops without a seam */
+  }
+}
+
+@keyframes lw-wave {
   0%,
   100% {
-    transform: scale(0.92);
-    opacity: 0.75;
+    transform: skewY(-3deg) scaleX(1);
   }
   50% {
-    transform: scale(1);
-    opacity: 1;
+    transform: skewY(3deg) scaleX(0.94);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zen-loading-glow {
+  .lw-spin,
+  .lw-cloth {
     animation: none;
+  }
+
+  .lw-bar i {
+    transition: none;
   }
 }
 

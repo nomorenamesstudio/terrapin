@@ -3,6 +3,7 @@ import { loadWorld } from './data/loadWorld';
 import { attachControls } from './globe/controls';
 import { createPins, pinImage } from './globe/pins';
 import { PRACTICE_RULES, RULES, parseParams } from './game/rules';
+import { createLoading } from './ui/loading';
 import { createLabels } from './globe/labels';
 import { commit, elapsedMs, formatTime, startRun } from './game/run';
 import type { RunState } from './game/run';
@@ -179,22 +180,13 @@ async function main(): Promise<void> {
     stats.open(region, level);
   }
 
-  function showCorkLoading(): HTMLElement {
-    const el = document.createElement('div');
-    el.id = 'cork-loading';
-    el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', 'Preparing the cork globe');
-    el.setAttribute('aria-live', 'polite');
-    el.innerHTML =
-      '<div class="zen-loading-inner"><span class="zen-loading-glow" aria-hidden="true"></span><p>Preparing the cork globe\u2026</p></div>';
-    document.body.append(el);
-    return el;
-  }
-
   async function applyGlobeStyle(style: GlobeStyle): Promise<void> {
     if (styleBusy) return;
     styleBusy = true;
-    const loading = style === 'cork' ? showCorkLoading() : null;
+    const loading =
+      style === 'cork'
+        ? createLoading('cork-loading', 'Preparing the cork globe', 'Preparing the cork globe\u2026')
+        : null;
     try {
       const ok = await globe.setGlobeStyle(style);
       if (ok) {
@@ -481,25 +473,13 @@ async function main(): Promise<void> {
     document.querySelector<HTMLElement>('#btn-start')?.focus();
   }
 
-  function showZenLoading(): HTMLElement {
-    const el = document.createElement('div');
-    el.id = 'zen-loading';
-    el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', 'Preparing Zen');
-    el.setAttribute('aria-live', 'polite');
-    el.innerHTML =
-      '<div class="zen-loading-inner"><span class="zen-loading-glow" aria-hidden="true"></span><p>Preparing the cork globe\u2026</p></div>';
-    document.body.append(el);
-    return el;
-  }
-
   async function startZen(): Promise<void> {
     if (zenStarting || zenSession) return;
     zenStarting = true;
     startScreen.notice(null);
     startScreen.hide();
     app.inert = true;
-    const loading = showZenLoading();
+    const loading = createLoading('zen-loading', 'Preparing Zen', 'Preparing the cork globe\u2026');
     try {
       const { createZenSession } = await import('./zen/play');
       const session = await createZenSession({

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { MAX_ZOOM } from './controls';
 import { lonLatToVec, vecToLonLat } from './mesh';
 import type { CountryGroup, MeshData, PreparedGeometry } from './prepare';
+import { createTracker } from './progress';
 import { safeCameraDistance } from '../zen/camera';
 import {
   ZEN_CORK_ALBEDO_URL,
@@ -45,10 +46,10 @@ type PaintRecord = {
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const wrapLon = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
 
-async function bitmapOf(url: string): Promise<ImageBitmap> {
+async function bitmapOf(url: string, tracker: ReturnType<typeof createTracker>): Promise<ImageBitmap> {
   const res = await fetch(new URL(url, document.baseURI).href);
   if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-  return createImageBitmap(await res.blob(), {
+  return createImageBitmap(await tracker.read(res, tracker.add()), {
     colorSpaceConversion: 'none',
     premultiplyAlpha: 'none',
   });
@@ -267,13 +268,14 @@ export async function createCorkGlobe(
   let corkAlbedoTexture: THREE.Texture;
   let corkNormalTexture: THREE.Texture;
   try {
+    const tracker = createTracker();
     const [heightBitmap, normalBitmap, paintBitmap, corkAlbedoBitmap, corkNormalBitmap] =
       await Promise.all([
-        bitmapOf(ZEN_HEIGHT_URL),
-        bitmapOf(ZEN_NORMAL_URL),
-        bitmapOf(ZEN_PAINT_URL),
-        bitmapOf(ZEN_CORK_ALBEDO_URL),
-        bitmapOf(ZEN_CORK_NORMAL_URL),
+        bitmapOf(ZEN_HEIGHT_URL, tracker),
+        bitmapOf(ZEN_NORMAL_URL, tracker),
+        bitmapOf(ZEN_PAINT_URL, tracker),
+        bitmapOf(ZEN_CORK_ALBEDO_URL, tracker),
+        bitmapOf(ZEN_CORK_NORMAL_URL, tracker),
       ]);
     const heightCanvas = canvasFromBitmap(heightBitmap);
     field = fieldFromCanvas(heightCanvas);
