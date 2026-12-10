@@ -6,6 +6,7 @@ import type { Region } from '../regions';
 import type { Level } from '../types';
 import type { ModeChoice, ZenLevel } from '../settings';
 import { icon } from './icons';
+import { REGION_ICON } from './region-icons';
 import { downloadBlob } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
@@ -58,6 +59,7 @@ export function createStartScreen(opts: {
               `<option value="${r}"${r === opts.region ? ' selected' : ''}>${REGION_LABEL[r]}</option>`,
           ).join('')}
         </select>
+        <span id="start-region-globe" aria-hidden="true">${REGION_ICON[opts.region]}</span>
         ${icon('region')}
       </label>
       <p id="start-foot"></p>
@@ -155,6 +157,7 @@ export function createStartScreen(opts: {
   });
   el.querySelector('#start-regions')!.addEventListener('change', (e) => {
     currentRegion = (e.target as HTMLSelectElement).value as Region;
+    el.querySelector('#start-region-globe')!.innerHTML = REGION_ICON[currentRegion];
     paint();
     opts.onChooseRegion(currentRegion);
   });

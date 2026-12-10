@@ -617,7 +617,7 @@ a:focus-visible {
 #start-regions {
   width: 100%;
   min-height: 50px;
-  padding: 0 44px 0 20px;
+  padding: 0 44px 0 52px;
   appearance: none;
   border: 1.5px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
   border-radius: 26px;
@@ -1252,4 +1252,20 @@ a:focus-visible {
   .choices button {
     transition: none;
   }
+}
+
+#start-region-globe {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  color: var(--c-cream);
+  pointer-events: none;
+}
+
+#start-region-globe .ph {
+  width: 24px;
+  height: 24px;
 }
