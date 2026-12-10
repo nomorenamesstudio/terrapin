@@ -6,7 +6,7 @@ import { countryAt, regionWorld } from '../data/hitTest';
 import { attachControls } from '../globe/controls';
 import { createPins } from '../globe/pins';
 import { setupStep, showTimings } from '../globe/progress';
-import { labelAnchor } from '../globe/labels';
+import { createLabels, labelAnchor } from '../globe/labels';
 import { setDebugSkip } from '../ui/debug';
 import { REGION_START, type Region } from '../regions';
 import { saveZenMuted, type ZenLevel } from '../settings';
@@ -75,6 +75,8 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
     });
     const globeRef = globe;
     const pins = createPins(globeRef, { root, idPrefix: 'zen-' });
+    const labels = createLabels(globeRef, root);
+    labels.set(level === 'easy' ? active.countries.filter((c) => c.playable) : null);
 
     const saved = loadZenProgress(region, level, extras);
     let run: ZenRun =
@@ -108,7 +110,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
     });
     ui.setMuted(muted);
 
-    const showName = level === 'easy';
+    const showName = level !== 'hard';
     const setFlag = (): void => {
       const code = nextFlag(run);
       pins.setCurrent(code, showName && code ? names.get(code) : undefined);
@@ -119,6 +121,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         frame = 0;
         globeRef.render();
         pins.update();
+        labels.update();
       });
     };
 
@@ -155,12 +158,14 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
     globeRef.setView(REGION_START[region]);
     globeRef.render();
     pins.update();
+    labels.update();
     for (const placed of run.placed) {
       for (const c of mergedWith(placed.code, extras)) globeRef.paint(c, placed.pin);
       pins.plant(placed.code, placed.pin);
     }
     if (run.placed.length > 0) globeRef.finishPaint();
     pins.update();
+    labels.update();
 
     controls = attachControls(
       root,
@@ -219,6 +224,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       globeRef.setView(REGION_START[region]);
       globeRef.render();
       pins.update();
+      labels.update();
       setFlag();
       setDebugSkip(skip);
       root.focus({ preventScroll: true });
@@ -243,6 +249,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         sound?.dispose();
         ui?.dispose();
         pins.clear();
+        labels.set(null);
         globeRef.dispose();
         root.remove();
         sessions = Math.max(0, sessions - 1);

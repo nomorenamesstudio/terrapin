@@ -27,7 +27,50 @@ export function zenProgressKey(
   return `${ZEN_PROGRESS_KEY}.${region}.${level}.${extrasKey(extras)}`;
 }
 
-const isLevel = (value: unknown): value is ZenLevel => value === 'easy' || value === 'normal';
+const isLevel = (value: unknown): value is ZenLevel =>
+  value === 'easy' || value === 'normal' || value === 'hard';
+
+export const ZEN_PROGRESS_MIGRATED_KEY = 'terrapin.zen.progressMigrated';
+
+/**
+ * One-time rename for the three-level ladder: an old easy save is the new normal, an
+ * old normal save is the new hard. A marker keeps a later Easy save from being moved.
+ */
+export function migrateZenProgress(): void {
+  try {
+    const store = typeof localStorage === 'undefined' ? null : localStorage;
+    if (!store || store.getItem(ZEN_PROGRESS_MIGRATED_KEY) !== null) return;
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key !== null && key.startsWith(`${ZEN_PROGRESS_KEY}.`)) keys.push(key);
+    }
+    for (const from of ['normal', 'easy'] as const) {
+      const next = from === 'normal' ? 'hard' : 'normal';
+      for (const key of keys) {
+        const parts = key.slice(ZEN_PROGRESS_KEY.length + 1).split('.');
+        if (parts.length !== 3 || parts[1] !== from) continue;
+        const [region, , extras] = parts;
+        const target = `${ZEN_PROGRESS_KEY}.${region}.${next}.${extras}`;
+        if (store.getItem(target) !== null) continue; // an existing new save wins
+        const raw = store.getItem(key);
+        if (raw === null) continue;
+        let value: unknown;
+        try {
+          value = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (typeof value !== 'object' || value === null) continue;
+        store.setItem(target, JSON.stringify({ ...value, level: next }));
+        store.removeItem(key);
+      }
+    }
+    store.setItem(ZEN_PROGRESS_MIGRATED_KEY, '1');
+  } catch {
+    // blocked storage: there was nothing saved to move, or the move can be retried
+  }
+}
 
 const finitePin = (value: unknown): value is LonLat =>
   Array.isArray(value) &&

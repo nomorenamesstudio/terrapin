@@ -12,9 +12,11 @@ import {
 import {
   clearZenProgress,
   loadZenProgress,
+  migrateZenProgress,
   parseZenProgress,
   saveZenProgress,
   zenProgressKey,
+  ZEN_PROGRESS_MIGRATED_KEY,
   type ZenProgress,
 } from '../src/zen/progress';
 import { nextFlag, placeFlag, startZenRun, zenFinished } from '../src/zen/run';
@@ -24,6 +26,10 @@ const fakeStore = (initial: Record<string, string> = {}) => {
   const data = new Map(Object.entries(initial));
   return {
     data,
+    get length() {
+      return data.size;
+    },
+    key: (i: number) => [...data.keys()][i] ?? null,
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => void data.set(key, value),
     removeItem: (key: string) => void data.delete(key),
@@ -42,6 +48,7 @@ describe('mode choice', () => {
     for (const bad of ['', 'Speedrun', 'normal', null, undefined]) expect(parseModeChoice(bad)).toBe('speedrun');
     expect(parseZenLevel('easy')).toBe('easy');
     expect(parseZenLevel('normal')).toBe('normal');
+    expect(parseZenLevel('hard')).toBe('hard');
     for (const bad of ['', 'medium', 'Zen', null]) expect(parseZenLevel(bad)).toBe('easy');
   });
 
@@ -198,5 +205,70 @@ describe('zen progress', () => {
     expect(loadZenProgress('europe', 'easy', ['VA', 'XK'])).toBeNull();
     expect(() => saveZenProgress(progress)).not.toThrow();
     expect(() => clearZenProgress('europe', 'easy', ['VA', 'XK'])).not.toThrow();
+  });
+});
+
+describe('zen progress migration', () => {
+  const save = (level: string, order: string[]) =>
+    JSON.stringify({ v: 1, region: 'europe', level, extras: ['VA', 'XK'], order, placed: [] });
+
+  it('moves old easy to normal and old normal to hard, once', () => {
+    const store = fakeStore({
+      'terrapin.zen.progress.europe.easy.va-xk': save('easy', ['FR']),
+      'terrapin.zen.progress.europe.normal.va-xk': save('normal', ['DE']),
+    });
+    vi.stubGlobal('localStorage', store);
+    migrateZenProgress();
+    expect(store.data.has('terrapin.zen.progress.europe.easy.va-xk')).toBe(false);
+    expect(JSON.parse(store.data.get('terrapin.zen.progress.europe.normal.va-xk')!)).toMatchObject({
+      level: 'normal',
+      order: ['FR'],
+    });
+    expect(JSON.parse(store.data.get('terrapin.zen.progress.europe.hard.va-xk')!)).toMatchObject({
+      level: 'hard',
+      order: ['DE'],
+    });
+    expect(store.data.get(ZEN_PROGRESS_MIGRATED_KEY)).toBe('1');
+
+    // New saves written after the migration are left alone.
+    store.data.set('terrapin.zen.progress.europe.easy.va-xk', save('easy', ['IT']));
+    migrateZenProgress();
+    expect(JSON.parse(store.data.get('terrapin.zen.progress.europe.easy.va-xk')!)).toMatchObject({
+      level: 'easy',
+      order: ['IT'],
+    });
+  });
+
+  it('never overwrites an existing new-key save', () => {
+    const store = fakeStore({
+      'terrapin.zen.progress.europe.normal.va-xk': save('normal', ['FR']),
+      'terrapin.zen.progress.europe.hard.va-xk': save('hard', ['IT']),
+    });
+    vi.stubGlobal('localStorage', store);
+    migrateZenProgress();
+    expect(JSON.parse(store.data.get('terrapin.zen.progress.europe.hard.va-xk')!)).toMatchObject({
+      order: ['IT'],
+    });
+  });
+
+  it('survives a storage that throws', () => {
+    vi.stubGlobal('localStorage', {
+      get length(): number {
+        throw new Error('blocked');
+      },
+      key: () => {
+        throw new Error('blocked');
+      },
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    });
+    expect(() => migrateZenProgress()).not.toThrow();
   });
 });

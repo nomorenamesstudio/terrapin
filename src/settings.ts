@@ -15,7 +15,7 @@ export type ResolvedTheme = 'light' | 'dark';
 export type GlobeStyle = 'atlas' | 'lowpoly' | 'cork';
 export type ReticleChoice = 'dot' | 'laser' | 'crosshair' | 'shadow';
 export type ModeChoice = 'speedrun' | 'practice' | 'zen';
-export type ZenLevel = 'easy' | 'normal';
+export type ZenLevel = 'easy' | 'normal' | 'hard';
 
 export const DEFAULT_THEME: ThemeChoice = 'system';
 export const DEFAULT_GLOBE_STYLE: GlobeStyle = 'atlas';
@@ -24,7 +24,7 @@ export const DEFAULT_ZEN_LEVEL: ZenLevel = 'easy';
 export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 export const GLOBE_STYLES: readonly GlobeStyle[] = ['atlas', 'lowpoly', 'cork'];
 export const MODE_CHOICES: readonly ModeChoice[] = ['speedrun', 'practice', 'zen'];
-export const ZEN_LEVELS: readonly ZenLevel[] = ['easy', 'normal'];
+export const ZEN_LEVELS: readonly ZenLevel[] = ['easy', 'normal', 'hard'];
 export const RETICLES: readonly ReticleChoice[] = ['dot', 'laser', 'crosshair', 'shadow'];
 export const RETICLE_KEY = 'terrapin.reticle';
 export const THEME_KEY = 'terrapin.theme';

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-// Practice: names written on the countries, no timer, a miss costs nothing, and nothing is saved.
-test('practice shows names, hides the timer and saves nothing', async ({ page }) => {
+// Practice: names written on the countries, a marked clock, a miss costs nothing, and nothing is saved.
+test('practice shows names, a clock marked Practice, and saves nothing', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as Record<string, unknown>).__terrapinCountMs = 0;
     localStorage.clear();
@@ -12,7 +12,10 @@ test('practice shows names, hides the timer and saves nothing', async ({ page })
   await expect(page.locator('#loader')).toHaveCount(0, { timeout: 60000 });
   await expect(page.locator('#start-modes button[data-mode="practice"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#btn-start').click();
-  await expect(page.locator('#hud-timer')).toBeHidden();
+  await expect(page.locator('#hud-timer')).toBeVisible();
+  expect(
+    await page.locator('#hud-timer').evaluate((el) => getComputedStyle(el, '::after').content),
+  ).toBe('"Practice"');
   await expect(page.locator('#flag-name')).not.toBeEmpty();
   await page.evaluate(() => window.__terrapin.setView({ lon: 10, lat: 48, zoom: 2 }));
   await expect.poll(() => page.locator('.country-label:visible').count()).toBeGreaterThan(2);

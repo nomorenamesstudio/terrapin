@@ -36,13 +36,14 @@ async function bootZen(
     ({ region, extras, progress }) => {
       localStorage.clear();
       localStorage.setItem('terrapin.mode', 'zen');
+      localStorage.setItem('terrapin.zen.progressMigrated', '1');
       localStorage.setItem('terrapin.region', region);
       if (extras) localStorage.setItem('terrapin.extras', extras);
       else localStorage.removeItem('terrapin.extras');
       if (progress) {
         const extrasKey = extras ? extras.split(',').sort().join('-') : 'none';
         localStorage.setItem(
-          `terrapin.zen.progress.${region}.easy.${extrasKey}`,
+          `terrapin.zen.progress.${region}.normal.${extrasKey}`,
           JSON.stringify(progress),
         );
       }
@@ -51,6 +52,8 @@ async function bootZen(
   );
   await page.reload();
   await expect(page.locator('#loader')).toHaveCount(0, { timeout: 180_000 });
+  // The old Easy, now Normal: flag names but no labels over the visual checks.
+  await page.locator('#start-levels button[data-zen-level="normal"]').click();
   await page.locator('#btn-start').click();
   await expect(page.locator('#zen-root')).toBeVisible({ timeout: 90_000 });
   await page.waitForFunction(() => !!(window as unknown as { __zen?: unknown }).__zen);
@@ -122,7 +125,7 @@ test.describe('zen horizon and microstates', () => {
     const progress = {
       v: 1,
       region: 'world',
-      level: 'easy',
+      level: 'normal',
       extras: ['VA'],
       order,
       placed: micro.map((code) => ({ code, pin: at[code] })),

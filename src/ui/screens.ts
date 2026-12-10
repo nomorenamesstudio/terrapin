@@ -16,12 +16,14 @@ const HINT: Record<Level, string> = {
   medium: 'Borders shown, no names',
   hard: 'No names, no borders, true-size microstates',
 };
-const ZEN_LEVELS: ZenLevel[] = ['easy', 'normal'];
-const ZEN_LABEL: Record<ZenLevel, string> = { easy: 'Easy', normal: 'Normal' };
+const ZEN_LEVELS: ZenLevel[] = ['easy', 'normal', 'hard'];
+const ZEN_LABEL: Record<ZenLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 const ZEN_HINT: Record<ZenLevel, string> = {
-  easy: 'Flag with the country name',
-  normal: 'Flag only',
+  easy: 'Names on the globe and on the flag',
+  normal: 'Flag with the country name',
+  hard: 'Flag only',
 };
+const ZEN_ICON = { easy: 'easy', normal: 'medium', hard: 'hard' } as const;
 
 export function createStartScreen(opts: {
   mode: ModeChoice;
@@ -63,9 +65,9 @@ export function createStartScreen(opts: {
         </ul>
       </div>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
-        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Speedrun</span></button>
         <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
         <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">${icon('zen')}<span>Zen</span></button>
+        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Timed</span></button>
       </div>
       <div id="start-levels" role="group" aria-label="Difficulty">
         <span class="choices" data-mode-levels="speedrun">
@@ -77,7 +79,7 @@ export function createStartScreen(opts: {
         <span class="choices" data-mode-levels="zen" hidden>
           ${ZEN_LEVELS.map(
             (l) =>
-              `<button type="button" data-zen-level="${l}" aria-pressed="${l === opts.zenLevel}">${icon(l === 'easy' ? 'easy' : 'medium')}<span>${ZEN_LABEL[l]}</span></button>`,
+              `<button type="button" data-zen-level="${l}" aria-pressed="${l === opts.zenLevel}">${icon(ZEN_ICON[l])}<span>${ZEN_LABEL[l]}</span></button>`,
           ).join('')}
         </span>
       </div>
@@ -131,7 +133,7 @@ export function createStartScreen(opts: {
     setText(startLabel, resume ? 'Continue' : 'Start');
     let text: string;
     if (currentMode === 'zen') text = `${ZEN_HINT[currentZenLevel]}. Progress saved.`;
-    else if (currentMode === 'practice') text = 'Names on every country, no timer. Nothing is saved.';
+    else if (currentMode === 'practice') text = 'Names on the globe. A clock for fun, nothing saved.';
     else {
       const best = opts.bestText(currentRegion, currentLevel);
       text = `${HINT[currentLevel]}.${best ? ` Best ${best}.` : ''}`;

@@ -1255,9 +1255,19 @@ a:focus-visible {
 
 }
 
-/* Practice has no clock. */
-#hud.practice #hud-timer {
-  display: none;
+/* Practice keeps the clock, marked so a practice time cannot pass for a real run. */
+#hud.practice #hud-timer::after {
+  content: 'Practice';
+  display: inline-block;
+  margin-left: 10px;
+  padding: 3px 8px;
+  vertical-align: middle;
+  border-radius: 10px;
+  background: var(--c-hud-chip);
+  font: 700 13px var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: none;
 }
 
 .country-label {

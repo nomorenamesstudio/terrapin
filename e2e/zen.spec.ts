@@ -12,6 +12,7 @@ const easy = regionWorld(world, new Set(EUROPE), true);
 const nameOf = new Map(easy.countries.map((c) => [c.code, c.name]));
 // The default extras set is all four on, so its key is va-ps-xk-tw, not none.
 const ZEN_KEY = 'terrapin.zen.progress.europe.easy.va-ps-xk-tw';
+const ZEN_NORMAL_KEY = 'terrapin.zen.progress.europe.normal.va-ps-xk-tw';
 
 type ZenState = {
   region: string;
@@ -130,16 +131,18 @@ test.describe('mode switch', () => {
       'aria-pressed',
       'true',
     );
-    await expect(page.locator('#start-levels button[data-zen-level]')).toHaveCount(2);
+    await expect(page.locator('#start-levels button[data-zen-level]')).toHaveCount(3);
     await expect(page.locator('#start-levels button[data-zen-level="easy"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await expect(page.locator('#start-hint')).toContainText('Flag with the country name');
+    await expect(page.locator('#start-hint')).toContainText('Names on the globe and on the flag');
     await expect(page.locator('#start-hint')).toContainText('Progress saved');
     await noAxeViolations(page);
 
     await page.locator('#start-levels button[data-zen-level="normal"]').click();
+    await expect(page.locator('#start-hint')).toContainText('Flag with the country name');
+    await page.locator('#start-levels button[data-zen-level="hard"]').click();
     await expect(page.locator('#start-hint')).toContainText('Flag only');
 
     await page.reload();
@@ -326,6 +329,25 @@ test.describe('zen play', () => {
     await backToMenu(page);
   });
 
+  test('writes country names on the globe for Easy only', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      localStorage.setItem('terrapin.mode', 'zen');
+    });
+    await page.goto('/');
+    await expect(page.locator('#loader')).toHaveCount(0);
+    await openZen(page);
+    expect((await state(page)).level).toBe('easy');
+    await expect.poll(() => page.locator('#zen-root .country-label:visible').count()).toBeGreaterThan(0);
+    await backToMenu(page);
+
+    await page.locator('#start-levels button[data-zen-level="hard"]').click();
+    await openZen(page);
+    expect((await state(page)).level).toBe('hard');
+    await expect(page.locator('#zen-root .country-label')).toHaveCount(0);
+    await backToMenu(page);
+  });
+
   test('reduced motion places the flag without the wobble', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -357,14 +379,17 @@ test.describe('zen play', () => {
       ({ key, data }) => {
         localStorage.clear();
         localStorage.setItem('terrapin.mode', 'zen');
+        localStorage.setItem('terrapin.zen.progressMigrated', '1');
         localStorage.setItem(key, JSON.stringify(data));
       },
       {
-        key: ZEN_KEY,
-        data: { v: 1, region: 'europe', level: 'easy', extras: [...DEFAULT_EXTRAS], order, placed },
+        key: ZEN_NORMAL_KEY,
+        data: { v: 1, region: 'europe', level: 'normal', extras: [...DEFAULT_EXTRAS], order, placed },
       },
     );
     await page.reload();
+    await expect(page.locator('#loader')).toHaveCount(0);
+    await page.locator('#start-levels button[data-zen-level="normal"]').click();
     await openZen(page);
     await expect(page.locator('#zen-count')).toHaveText(`${order.length - 1} / ${EUROPE.length}`);
     expect((await state(page)).painted).toBe(order.length - 1);

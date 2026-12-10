@@ -47,7 +47,7 @@ import {
   type ExtraCode,
 } from './worldview';
 import { createHud } from './ui/hud';
-import { loadZenProgress } from './zen/progress';
+import { loadZenProgress, migrateZenProgress } from './zen/progress';
 import { createEndScreen, createStartScreen } from './ui/screens';
 import { createSettingsScreen } from './ui/settings';
 import { createStatsScreen } from './ui/stats';
@@ -91,6 +91,7 @@ async function main(): Promise<void> {
   const { data, geometry } = await loadWorld(
     new URL('data/world.json', document.baseURI).href,
   );
+  migrateZenProgress();
 
   const params = parseParams(location.search);
   // A share link is always a Speedrun: the remembered mode never changes what a
@@ -571,7 +572,7 @@ async function main(): Promise<void> {
       app.inert = false;
       startScreen.show();
       startScreen.refresh();
-      startScreen.notice('Zen could not load. Speedrun is ready.');
+      startScreen.notice('Zen could not load. Timed is ready.');
       document.querySelector<HTMLElement>('#btn-start')?.focus();
     } finally {
       zenStarting = false;
@@ -672,7 +673,8 @@ async function main(): Promise<void> {
     clearInterval(timer);
     hud.setCount(TOTAL, TOTAL);
     showFlag(null);
-    hud.flash(`All ${TOTAL} flags placed`);
+    tick();
+    hud.flash(`All ${TOTAL} flags placed in ${formatTime(run!.finishedMs ?? 0)}`);
     countTimer = setTimeout(leave, 1800);
   }
 
