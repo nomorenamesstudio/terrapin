@@ -276,14 +276,14 @@ export async function createCorkGlobe(
         bitmapOf(ZEN_CORK_ALBEDO_URL),
         bitmapOf(ZEN_CORK_NORMAL_URL),
       ]);
-    await setupStep();
+    await setupStep('download');
     const heightCanvas = canvasFromBitmap(heightBitmap);
     field = fieldFromCanvas(heightCanvas);
     heightTexture = textureOf(heightCanvas, THREE.NoColorSpace, true);
-    await setupStep();
+    await setupStep('height map');
     normalTexture = textureOf(canvasFromBitmap(normalBitmap), THREE.NoColorSpace, true);
     paintTexture = textureOf(canvasFromBitmap(paintBitmap), THREE.SRGBColorSpace, true);
-    await setupStep();
+    await setupStep('normal + paint maps');
     paintTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     corkAlbedoTexture = textureOf(canvasFromBitmap(corkAlbedoBitmap), THREE.SRGBColorSpace, true);
     corkNormalTexture = textureOf(canvasFromBitmap(corkNormalBitmap), THREE.NoColorSpace, true);
@@ -371,7 +371,7 @@ export async function createCorkGlobe(
     opts.rings ?? 384,
     opts.flat ?? false,
   );
-  await setupStep();
+  await setupStep('relief sphere');
   const idScene = new THREE.Scene();
   const idGroup = async (group: CountryGroup): Promise<{ geometry: THREE.BufferGeometry; mesh: THREE.Mesh }> => {
     const geometry = await idGeometry(group, radiusAt, idByCode, Math.PI / (opts.rings ?? 384), opts.flat ?? false);
@@ -388,7 +388,7 @@ export async function createCorkGlobe(
   ]);
   // added in a fixed order, whichever worker finished first
   for (const g of [idLand, idMicroBase, idMicroEnlarged, idMicroWithoutVa, idUkraine, idRussia]) idScene.add(g.mesh);
-  await setupStep();
+  await setupStep('country id meshes');
   const idGeometries = [
     idLand.geometry,
     idMicroBase.geometry,
@@ -420,10 +420,10 @@ export async function createCorkGlobe(
   // the browser has it.
   for (const t of [heightTexture, normalTexture, paintTexture, corkAlbedoTexture, corkNormalTexture]) {
     renderer.initTexture(t);
-    await setupStep();
+    await setupStep('texture upload');
   }
   await renderer.compileAsync(scene, camera);
-  await setupStep();
+  await setupStep('shader compile');
 
   const paints = new Map<string, PaintRecord>();
   const active = new Set<string>();

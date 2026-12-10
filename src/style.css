@@ -1273,3 +1273,17 @@ a:focus-visible {
   }
 }
 
+
+/* Loader exit: a hole opens at the globe and grows over the whole screen. --hole is a
+   registered length so it can transition; without @property it simply jumps at the end. */
+@property --hole {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.loader-opening {
+  -webkit-mask-image: radial-gradient(circle at var(--hx) var(--hy), transparent var(--hole), #000 calc(var(--hole) + 1px));
+  mask-image: radial-gradient(circle at var(--hx) var(--hy), transparent var(--hole), #000 calc(var(--hole) + 1px));
+  transition: --hole 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+}

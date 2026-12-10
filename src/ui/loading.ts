@@ -61,22 +61,24 @@ export function createLoading(id: string, label: string, text: string): { remove
 }
 
 /**
- * Close a loader with a circle that shrinks into its globe, revealing the screen
- * behind it. Used by the first-load loader and the cork one.
+ * Close a loader by opening a hole from its globe that grows until the screen behind
+ * is fully shown. Used by the first-load loader and the cork one.
  */
 export function closeLoader(el: HTMLElement): void {
   const g = el.querySelector('.loader-globe')?.getBoundingClientRect();
-  const at = g ? `${g.left + g.width / 2}px ${g.top + g.height / 2}px` : '50% 50%';
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     el.remove();
     return;
   }
+  const x = g ? g.left + g.width / 2 : innerWidth / 2;
+  const y = g ? g.top + g.height / 2 : innerHeight / 2;
+  el.style.setProperty('--hx', `${x}px`);
+  el.style.setProperty('--hy', `${y}px`);
   el.style.pointerEvents = 'none';
-  el.style.clipPath = `circle(150vmax at ${at})`;
+  el.classList.add('loader-opening');
   // after one frame, so the first frame of what is behind is drawn before it shows
   requestAnimationFrame(() => {
-    el.style.transition = 'clip-path 0.7s cubic-bezier(0.65, 0, 0.35, 1)';
-    el.style.clipPath = `circle(0px at ${at})`;
+    el.style.setProperty('--hole', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 2}px`);
     setTimeout(() => el.remove(), 750);
   });
 }

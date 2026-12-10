@@ -5,7 +5,7 @@ import type { CrimeaChoice, ExtraCode } from '../worldview';
 import { countryAt, regionWorld } from '../data/hitTest';
 import { attachControls } from '../globe/controls';
 import { createPins } from '../globe/pins';
-import { setupStep } from '../globe/progress';
+import { setupStep, showTimings } from '../globe/progress';
 import { REGION_START, type Region } from '../regions';
 import { saveZenMuted, type ZenLevel } from '../settings';
 import type { LonLat, View, WorldData } from '../types';
@@ -148,7 +148,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       requestRender();
     };
 
-    await setupStep();
+    await setupStep('session');
     globeRef.setView(REGION_START[region]);
     globeRef.render();
     pins.update();
@@ -178,6 +178,7 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
     }
     requestRender();
     // The loading screen stays until the flags on screen are baked: no empty pins.
+    await setupStep('first frame');
     await pins.ready([...run.placed.map((p) => p.code), ...run.order.filter((c) => !run.placed.some((p) => p.code === c)).slice(0, 3)]);
 
     const unlock = (): void => {
@@ -265,6 +266,8 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
       };
     }
 
+    await setupStep('flags');
+    showTimings();
     root.focus({ preventScroll: true });
     return session;
   } catch (error) {
