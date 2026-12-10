@@ -93,7 +93,7 @@ export function createSettingsScreen(opts: {
       <section class="settings-group" aria-labelledby="settings-aim-label">
         <h2 id="settings-aim-label">Aim</h2>
         <div id="settings-aim" class="choices" role="group" aria-labelledby="settings-aim-label">
-          ${RETICLES.map((r) => `<button type="button" data-reticle="${r}">${RETICLE_LABEL[r]}</button>`).join('')}
+          ${RETICLES.map((r) => `<button type="button" data-reticle="${r}"><span class="aim-sample" data-r="${r}" aria-hidden="true"><i></i></span><span>${RETICLE_LABEL[r]}</span></button>`).join('')}
         </div>
         <p class="settings-hint">What marks the spot under the flag.</p>
       </section>

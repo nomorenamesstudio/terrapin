@@ -77,7 +77,8 @@ body {
   background: transparent;
 }
 
-#dot {
+#dot,
+.aim-sample i {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -90,8 +91,10 @@ body {
   pointer-events: none;
 }
 
-/* Aim options (Settings): the default dot above, then these. */
-:root[data-reticle='laser'] #dot {
+/* Aim options (Settings): the default dot above, then these. The Settings buttons
+   draw the same shapes in .aim-sample. */
+:root[data-reticle='laser'] #dot,
+.aim-sample[data-r='laser'] i {
   width: 6px;
   height: 6px;
   margin: -3px 0 0 -3px;
@@ -99,27 +102,42 @@ body {
   box-shadow: 0 0 4px 1px #ff2b2b, 0 0 12px 4px rgba(255, 43, 43, 0.55);
 }
 
-:root[data-reticle='crosshair'] #dot {
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
+/* An X, so no arm lines up with the vertical toothpick above it. */
+:root[data-reticle='crosshair'] #dot,
+.aim-sample[data-r='crosshair'] i {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   border-radius: 0;
   background:
-    linear-gradient(var(--c-dot), var(--c-dot)) 0 50% / 11px 2px no-repeat,
-    linear-gradient(var(--c-dot), var(--c-dot)) 100% 50% / 11px 2px no-repeat,
-    linear-gradient(var(--c-dot), var(--c-dot)) 50% 0 / 2px 11px no-repeat,
-    linear-gradient(var(--c-dot), var(--c-dot)) 50% 100% / 2px 11px no-repeat;
+    linear-gradient(var(--c-dot), var(--c-dot)) 0 50% / 8px 2px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 100% 50% / 8px 2px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 50% 0 / 2px 8px no-repeat,
+    linear-gradient(var(--c-dot), var(--c-dot)) 50% 100% / 2px 8px no-repeat;
   box-shadow: none;
+  transform: rotate(45deg);
   filter: drop-shadow(0 0 1px var(--c-dot-ring)) drop-shadow(0 0 1px var(--c-dot-ring));
 }
 
 /* A soft spot on the globe, as if the floating pick were casting it. */
-:root[data-reticle='shadow'] #dot {
+:root[data-reticle='shadow'] #dot,
+.aim-sample[data-r='shadow'] i {
   width: 22px;
   height: 9px;
   margin: -4px 0 0 -11px;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0));
   box-shadow: none;
+}
+
+.aim-sample {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+.aim-sample i {
+  display: block;
 }
 
 /* ---- buttons ---- */
@@ -1191,4 +1209,12 @@ a:focus-visible {
   white-space: nowrap;
   text-shadow: var(--c-hud-shadow);
   pointer-events: none;
+}
+
+/* Four options with a sample each: sample above the name so all fit a phone row. */
+#settings-aim button {
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 2px;
+  font-size: 13px;
 }
