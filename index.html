@@ -78,6 +78,8 @@
         color-scheme: light;
       }
       html, body { margin: 0; background: var(--loader-bg); }
+      /* home-screen app: see the standalone rule in style.css */
+      @media (display-mode: standalone) { #loader { position: absolute !important; inset: 0 0 auto !important; height: 100vh; } }
       #loader { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 14px; background: var(--loader-bg);
         color: var(--loader-fg); font: 600 16px system-ui, sans-serif; text-align: center; padding: 24px; }

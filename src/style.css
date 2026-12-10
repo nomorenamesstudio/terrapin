@@ -164,10 +164,23 @@ button {
   fill: currentColor;
 }
 
-/* iOS home-screen apps report a short fixed box, leaving a strip at the bottom. */
+/* An iOS home-screen app sizes and clips fixed boxes to a viewport short by the status
+   bar (WebKit bug 301994), leaving a strip at the bottom. There, the full-screen layers are
+   absolute boxes 100vh tall instead (vh is the whole screen with no browser bars), the
+   same as Huldr's #app, and the page itself never scrolls. */
 @media (display-mode: standalone) {
-  #app {
-    bottom: auto;
+  html,
+  body {
+    overflow: hidden;
+  }
+  #app,
+  #loader,
+  #settings-screen,
+  #stats-screen,
+  #zen-loading,
+  #cork-loading {
+    position: absolute;
+    inset: 0 0 auto;
     height: 100vh;
   }
 }
