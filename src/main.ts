@@ -59,6 +59,25 @@ import '@fontsource/figtree/latin-600.css';
 import '@fontsource/figtree/latin-800.css';
 import './style.css';
 
+// After a new build is deployed, a page loaded earlier asks for code files that no longer
+// exist. Reload once to get the new build instead of failing; never loop.
+function reloadForNewBuild(error: unknown): boolean {
+  const stale = /dynamically imported module|Importing a module script failed|error loading dynamically/i.test(
+    String((error as Error | undefined)?.message ?? error),
+  );
+  try {
+    if (!stale || sessionStorage.getItem('terrapin.reloaded')) return false;
+    sessionStorage.setItem('terrapin.reloaded', '1');
+  } catch {
+    return false;
+  }
+  location.reload();
+  return true;
+}
+addEventListener('vite:preloadError', (e) => {
+  if (reloadForNewBuild(new Error('error loading dynamically imported module'))) e.preventDefault();
+});
+
 const randomSeed = (): string =>
   (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 16);
 
@@ -546,6 +565,7 @@ async function main(): Promise<void> {
       loading.remove();
     } catch (error) {
       console.error(error);
+      if (reloadForNewBuild(error)) return;
       loading.remove();
       zenSession = null;
       app.inert = false;
@@ -940,6 +960,14 @@ async function main(): Promise<void> {
   const loader = document.querySelector<HTMLElement>('#loader');
   if (loader) closeLoader(loader);
   if (mode === 'zen') preloadLoading();
+  // this build loaded: a later deploy may reload once again
+  setTimeout(() => {
+    try {
+      sessionStorage.removeItem('terrapin.reloaded');
+    } catch {
+      // storage blocked: the reload guard just stays on
+    }
+  }, 5000);
 }
 
 main().catch((error: unknown) => {
