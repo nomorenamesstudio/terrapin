@@ -1331,3 +1331,22 @@ a:focus-visible {
   mask-image: radial-gradient(circle at var(--hx) var(--hy), transparent var(--hole), #000 calc(var(--hole) + 1px));
   transition: --hole 0.7s cubic-bezier(0.65, 0, 0.35, 1);
 }
+
+/* Phones: the menu sits at the bottom and the veil fades out upward, so the globe
+   shows above it. */
+@media (max-width: 600px) {
+  #start-screen .sheet {
+    justify-content: flex-end;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+  }
+
+  #start-screen .veil {
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--c-veil) 40%, transparent) 25%,
+      var(--c-veil) 52%
+    );
+  }
+}
