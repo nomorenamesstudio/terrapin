@@ -92,6 +92,8 @@ const SIZE = 160;
 const R = 75;
 const C = SIZE / 2;
 export const TILT = 23.4;
+// The sheet's file name carries the frame count (globe-64.webp): a phone holding a cached
+// sheet with another layout would otherwise show half frames under the new CSS.
 const FRAMES = 64;
 const COLS = 8;
 
@@ -153,8 +155,8 @@ async function globeSheet(): Promise<number> {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COLS * SIZE}" height="${rows * SIZE}">${body}</svg>`;
   const info = await sharp(Buffer.from(svg), { limitInputPixels: false })
     .webp({ quality: 50, alphaQuality: 70 })
-    .toFile(`${OUT}/globe-tilt.webp`);
-  console.log(`globe-tilt.webp ${info.width}x${info.height} ${info.size} bytes`);
+    .toFile(`${OUT}/globe-64.webp`);
+  console.log(`globe-64.webp ${info.width}x${info.height} ${info.size} bytes`);
   return info.size;
 }
 

@@ -12,7 +12,7 @@ type Frame = { dx: number; dy: number; n: number };
 
 // Per frame, the centroid of the white ice cap relative to the frame centre.
 async function iceCentroids(): Promise<Frame[]> {
-  const { data, info } = await sharp('public/loader/globe-tilt.webp')
+  const { data, info } = await sharp('public/loader/globe-64.webp')
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });

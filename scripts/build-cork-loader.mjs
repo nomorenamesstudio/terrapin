@@ -73,7 +73,7 @@ for (let k = 0; k < FRAMES; k++) {
 await sharp({ create: { width: COLS * SIZE, height: (FRAMES / COLS) * SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
   .composite(frames)
   .webp({ quality: 65, alphaQuality: 85 })
-  .toFile('public/loader/cork-tilt.webp');
+  .toFile('public/loader/cork-64.webp');
 
 // The pole in the 150px shown frame (the 160px sprite is drawn at 150px).
 const dx = first.pole.x - cx, dy = first.pole.y - cy;

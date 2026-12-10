@@ -33,20 +33,20 @@ async function clothAspect(path: string): Promise<number> {
 
 describe('loader images', () => {
   it('ships a low-poly globe sheet and one faceted sprite per playable flag', async () => {
-    expect(existsSync(`${LOADER}/globe-tilt.webp`)).toBe(true);
+    expect(existsSync(`${LOADER}/globe-64.webp`)).toBe(true);
     for (const code of PLAYABLE) {
       const file = `${LOADER}/flags/${code.toLowerCase()}.webp`;
       expect(existsSync(file), code).toBe(true);
       expect((await meta(file)).format, code).toBe('webp');
     }
-    expect((await meta(`${LOADER}/globe-tilt.webp`)).format).toBe('webp');
+    expect((await meta(`${LOADER}/globe-64.webp`)).format).toBe('webp');
   });
 
   it('keeps one visit of loader images under 420 KB', () => {
     const biggestFlag = Math.max(
       ...PLAYABLE.map((code) => size(`${LOADER}/flags/${code.toLowerCase()}.webp`)),
     );
-    expect(size(`${LOADER}/globe-tilt.webp`) + biggestFlag).toBeLessThan(420 * 1024);
+    expect(size(`${LOADER}/globe-64.webp`) + biggestFlag).toBeLessThan(420 * 1024);
   });
 
   it('keeps CH and VA square and the others 4:3', async () => {

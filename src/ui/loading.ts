@@ -6,7 +6,7 @@
 const FLAGS = ['fr', 'de', 'it', 'es', 'pt', 'se', 'no', 'gr', 'pl', 'ie', 'nl', 'fi'];
 
 const flag = FLAGS[Math.floor(Math.random() * FLAGS.length)];
-const ART = ['loader/cork-tilt.webp', `loader/flags/${flag}.webp`];
+const ART = ['loader/cork-64.webp', `loader/flags/${flag}.webp`];
 const held: HTMLImageElement[] = [];
 
 /** Fetch and decode the art ahead: when Zen starts the main thread is too busy to load it. */
@@ -30,7 +30,7 @@ export function createLoading(id: string, label: string, text: string): { remove
     <div class="zen-loading-inner">
       <div class="loader-globe cork-loader-globe" aria-hidden="true">
         <span class="globe-fallback"></span>
-        <div class="globe-frame"><div class="globe-spin"><img src="loader/cork-tilt.webp" alt="" decoding="async" /></div></div>
+        <div class="globe-frame"><div class="globe-spin"><img src="loader/cork-64.webp" alt="" decoding="async" /></div></div>
         <span class="pole"><span class="pick"></span><span class="cloth"><img src="loader/flags/${flag}.webp" alt="" decoding="async" /></span></span>
       </div>
       <div class="loader-lines" aria-hidden="true">
