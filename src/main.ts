@@ -388,6 +388,7 @@ async function main(): Promise<void> {
   }
 
   function start(): void {
+    settleRegion();
     haltPlayback(); // a new run never inherits the replay's frame callback
     if (started > 0) seed = randomSeed(); // every new run shuffles a new order
     started += 1;
@@ -442,6 +443,7 @@ async function main(): Promise<void> {
   // Back to the menu without finishing: the run is discarded, never saved. A run
   // that already appeared stays in the started count, but gets no history entry.
   function leave(): void {
+    settleRegion();
     clearTimeout(countTimer);
     clearInterval(timer);
     if (frame) {
@@ -552,6 +554,41 @@ async function main(): Promise<void> {
     requestRender();
   }
 
+  // Switching region turns the globe there instead of jumping. The new start view is
+  // committed when the turn ends (or at once if a run starts first).
+  let regionFly = 0;
+  function settleRegion(): void {
+    if (!regionFly) return;
+    cancelAnimationFrame(regionFly);
+    regionFly = 0;
+    globe.setStartView(REGION_START[region]);
+  }
+  function flyToRegion(): void {
+    cancelAnimationFrame(regionFly);
+    const to = REGION_START[region];
+    const from = globe.getView();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      regionFly = 0;
+      globe.setStartView(to);
+      return;
+    }
+    const dLon = ((to.lon - from.lon + 540) % 360) - 180; // the short way round
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const k = Math.min(1, (now - t0) / 800);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      globe.setView({
+        lon: from.lon + dLon * e,
+        lat: from.lat + (to.lat - from.lat) * e,
+        zoom: from.zoom + (to.zoom - from.zoom) * e,
+      });
+      requestRender();
+      if (k < 1) regionFly = requestAnimationFrame(step);
+      else settleRegion();
+    };
+    regionFly = requestAnimationFrame(step);
+  }
+
   function chooseRegion(next: Region): void {
     saveRegion(next); // the menu choice is remembered even when it is already selected
     if (next === region) {
@@ -562,7 +599,7 @@ async function main(): Promise<void> {
     codes = activeCodes(region, extras);
     TOTAL = codes.length;
     applyLevel();
-    globe.setStartView(REGION_START[region]);
+    flyToRegion();
     writeUrl();
     requestRender();
   }

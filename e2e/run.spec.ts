@@ -458,8 +458,9 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
   const europeView = await page.evaluate(() => window.__terrapin.view());
   await page.locator('#start-regions').selectOption('africa');
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
-  const africaView = await page.evaluate(() => window.__terrapin.view());
-  expect(africaView.lon).not.toBe(europeView.lon);
+  // the globe turns to the region, then rests there
+  await expect.poll(async () => (await page.evaluate(() => window.__terrapin.view())).lon).not.toBe(europeView.lon);
+  await page.waitForTimeout(1000);
   expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__noReload)).toBe(1);
   expect(page.url()).toContain('region=africa');
   expect(await page.evaluate(() => window.__terrapin.state().total)).toBe(54);
