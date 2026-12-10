@@ -335,6 +335,7 @@ async function main(): Promise<void> {
 
   const showFlag = (code: string | null): void => {
     flagShownAt = performance.now();
+    if (run) pins.preload(run.order.slice(run.index, run.index + 4));
     armHint(code, 10000);
     pins.setCurrent(code, (rules.showPieceName || practiceRun) && code ? names.get(code) : undefined);
   };

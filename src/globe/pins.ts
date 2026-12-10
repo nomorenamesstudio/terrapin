@@ -224,6 +224,8 @@ export function createPins(
   clear(): void;
   update(): void;
   count(): number;
+  /** Bake the pins for flags coming up, so they appear the moment they are needed. */
+  preload(codes: string[]): void;
 } {
   const root = opts.root ?? document.querySelector<HTMLElement>('#app')!;
   const prefix = opts.idPrefix ?? '';
@@ -236,8 +238,10 @@ export function createPins(
     const img = document.createElement('img');
     img.alt = alt;
     img.decoding = 'async';
+    img.style.visibility = 'hidden'; // no alt-text placeholder while the pin is still baking
     void pinUrl(code, floating).then((url) => {
       img.src = url;
+      img.style.visibility = '';
     });
     return img;
   };
@@ -322,6 +326,12 @@ export function createPins(
       current.classList.add('lift');
     },
     clear: clearAll,
+    preload(codes: string[]) {
+      for (const code of codes) {
+        void pinUrl(code, true);
+        void pinUrl(code);
+      }
+    },
     count() {
       return planted.length;
     },
