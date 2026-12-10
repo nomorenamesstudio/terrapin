@@ -4,3 +4,6 @@ dist-test
 .cache
 test-results
 .artifacts
+
+# Local planning notes (superpowers), not published
+docs/superpowers/
