@@ -51,17 +51,17 @@ export function createStartScreen(opts: {
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
       <h1 id="start-title">Terrapin</h1>
-      <label id="start-region-pick">
-        <span class="sr-only">Region</span>
-        <select id="start-regions">
+      <div id="start-region-pick">
+        <button id="start-regions" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="start-region-list" aria-label="Region" data-value="${opts.region}">
+          <span class="region-icon" aria-hidden="true"></span><span class="region-name"></span>${icon('region')}
+        </button>
+        <ul id="start-region-list" role="listbox" aria-label="Region" hidden>
           ${REGION_ORDER.map(
             (r) =>
-              `<option value="${r}"${r === opts.region ? ' selected' : ''}>${REGION_LABEL[r]}</option>`,
+              `<li role="option" tabindex="-1" data-region="${r}" aria-selected="false"><span class="region-icon" aria-hidden="true">${REGION_ICON[r]}</span><span class="region-name"></span></li>`,
           ).join('')}
-        </select>
-        <span id="start-region-globe" aria-hidden="true">${REGION_ICON[opts.region]}</span>
-        ${icon('region')}
-      </label>
+        </ul>
+      </div>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
         <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Speedrun</span></button>
         <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
@@ -92,7 +92,8 @@ export function createStartScreen(opts: {
   let currentLevel = opts.level;
   let currentZenLevel = opts.zenLevel;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
-  const regionSelect = el.querySelector<HTMLSelectElement>('#start-regions')!;
+  const regionBtn = el.querySelector<HTMLButtonElement>('#start-regions')!;
+  const regionList = el.querySelector<HTMLElement>('#start-region-list')!;
   const startLabel = el.querySelector<HTMLElement>('#btn-start span')!;
   const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
 
@@ -117,8 +118,15 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b.dataset.level === currentLevel));
     for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
-    for (const o of regionSelect.options)
-      o.textContent = `${REGION_LABEL[o.value as Region]} (${opts.countFor(o.value as Region)})`;
+    for (const o of regionList.querySelectorAll<HTMLElement>('[data-region]')) {
+      const r = o.dataset.region as Region;
+      o.querySelector('.region-name')!.textContent = `${REGION_LABEL[r]} (${opts.countFor(r)})`;
+      o.setAttribute('aria-selected', String(r === currentRegion));
+    }
+    regionBtn.dataset.value = currentRegion;
+    regionBtn.querySelector('.region-icon')!.innerHTML = REGION_ICON[currentRegion];
+    regionBtn.querySelector('.region-name')!.textContent =
+      `${REGION_LABEL[currentRegion]} (${opts.countFor(currentRegion)})`;
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
     setText(startLabel, resume ? 'Continue' : 'Start');
     let text: string;
@@ -140,11 +148,52 @@ export function createStartScreen(opts: {
     paint();
     opts.onChooseMode(currentMode);
   });
-  el.querySelector('#start-regions')!.addEventListener('change', (e) => {
-    currentRegion = (e.target as HTMLSelectElement).value as Region;
-    el.querySelector('#start-region-globe')!.innerHTML = REGION_ICON[currentRegion];
+  // Region is a custom listbox so each choice can carry its globe.
+  const options = (): HTMLElement[] => [...regionList.querySelectorAll<HTMLElement>('[data-region]')];
+  const closeRegions = (refocus = false): void => {
+    if (regionList.hidden) return;
+    regionList.hidden = true;
+    regionBtn.setAttribute('aria-expanded', 'false');
+    if (refocus) regionBtn.focus();
+  };
+  const openRegions = (): void => {
+    regionList.hidden = false;
+    regionBtn.setAttribute('aria-expanded', 'true');
+    (options().find((o) => o.dataset.region === currentRegion) ?? options()[0]).focus();
+  };
+  const chooseRegion = (r: Region): void => {
+    closeRegions(true);
+    currentRegion = r;
     paint();
     opts.onChooseRegion(currentRegion);
+  };
+  regionBtn.addEventListener('click', () => (regionList.hidden ? openRegions() : closeRegions()));
+  regionBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      openRegions();
+    }
+  });
+  regionList.addEventListener('click', (e) => {
+    const o = (e.target as HTMLElement).closest<HTMLElement>('[data-region]');
+    if (o) chooseRegion(o.dataset.region as Region);
+  });
+  regionList.addEventListener('keydown', (e) => {
+    const list = options();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown') list[Math.min(list.length - 1, i + 1)].focus();
+    else if (e.key === 'ArrowUp') list[Math.max(0, i - 1)].focus();
+    else if (e.key === 'Home') list[0].focus();
+    else if (e.key === 'End') list[list.length - 1].focus();
+    else if (e.key === 'Enter' || e.key === ' ') chooseRegion(list[i].dataset.region as Region);
+    else if (e.key === 'Escape') closeRegions(true);
+    else if (e.key === 'Tab') closeRegions();
+    else return;
+    e.preventDefault();
+    e.stopPropagation(); // Escape here closes the list, not the screen
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!(e.target as HTMLElement).closest('#start-region-pick')) closeRegions();
   });
   el.querySelector('#start-levels')!.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;

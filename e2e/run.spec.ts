@@ -447,16 +447,17 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
   });
 
   const regions = page.locator('#start-regions');
-  await expect(regions.locator('option')).toHaveCount(5);
+  await expect(page.locator('#start-region-list [data-region]')).toHaveCount(5);
   expect((await regions.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(regions).toHaveValue('europe');
+  await expect(regions).toHaveAttribute('data-value', 'europe');
 
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 
   await page.evaluate(() => ((window as unknown as Record<string, unknown>).__noReload = 1));
   const europeView = await page.evaluate(() => window.__terrapin.view());
-  await page.locator('#start-regions').selectOption('africa');
+  await page.locator('#start-regions').click();
+  await page.locator('#start-region-list [data-region=\"africa\"]').click();
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
   // the globe turns to the region, then rests there
   await expect.poll(async () => (await page.evaluate(() => window.__terrapin.view())).lon).not.toBe(europeView.lon);
@@ -469,7 +470,7 @@ test('the region chooser fits a 390x844 phone, switches without a reload and is 
   // remembered on the next visit, with no region in the URL
   await page.goto(`/?level=easy`);
   await expect(page.locator('#loader')).toHaveCount(0);
-  await expect(page.locator('#start-regions')).toHaveValue('africa');
+  await expect(page.locator('#start-regions')).toHaveAttribute('data-value', 'africa');
   await expect.poll(() => page.evaluate(() => window.__terrapin.state().region)).toBe('africa');
 
   await page.getByRole('button', { name: 'Start' }).click();
@@ -482,11 +483,12 @@ test('an unknown region falls back to Europe; World starts a 193-flag run', asyn
   await page.goto('/?region=mars&level=easy');
   await expect(page.locator('#loader')).toHaveCount(0);
   expect(await page.evaluate(() => window.__terrapin.state().region)).toBe('europe');
-  await expect(page.locator('#start-regions option[value="europe"]')).toHaveText(`Europe (${EUROPE.length})`);
+  await expect(page.locator('#start-region-list [data-region=\"europe\"]')).toHaveText(`Europe (${EUROPE.length})`);
 
-  await page.locator('#start-regions').selectOption('world');
+  await page.locator('#start-regions').click();
+  await page.locator('#start-region-list [data-region=\"world\"]').click();
   const worldCount = activeCodes('world', DEFAULT_EXTRAS).length;
-  await expect(page.locator('#start-regions option[value="world"]')).toHaveText(`World (${worldCount})`);
+  await expect(page.locator('#start-region-list [data-region=\"world\"]')).toHaveText(`World (${worldCount})`);
   await page.getByRole('button', { name: 'Start' }).click();
   const state = await page.evaluate(() => window.__terrapin.state());
   expect(state.region).toBe('world');
@@ -512,11 +514,14 @@ test('best times are per region, and the v1 Europe best still shows under all fo
   await expect(page.locator('#loader')).toHaveCount(0);
   await expect(page.locator('#start-hint')).toContainText(formatTime(61000)); // legacy Europe key
 
-  await page.locator('#start-regions').selectOption('africa');
+  await page.locator('#start-regions').click();
+  await page.locator('#start-region-list [data-region=\"africa\"]').click();
   await expect(page.locator('#start-hint')).not.toContainText(formatTime(61000));
-  await page.locator('#start-regions').selectOption('world');
+  await page.locator('#start-regions').click();
+  await page.locator('#start-region-list [data-region=\"world\"]').click();
   await expect(page.locator('#start-hint')).toContainText(formatTime(120000));
-  await page.locator('#start-regions').selectOption('europe');
+  await page.locator('#start-regions').click();
+  await page.locator('#start-region-list [data-region=\"europe\"]').click();
   await expect(page.locator('#start-hint')).toContainText(formatTime(61000));
 });
 

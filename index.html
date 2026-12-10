@@ -71,9 +71,12 @@
       /* The toothpick is stuck in the tilted North Pole, so it leans with the axis (23.4deg). */
       .pole { position: absolute; left: var(--pole-x); top: var(--pole-y); width: 0; height: 0;
         transform: rotate(-23.4deg); transform-origin: 0 0; }
-      .pick { position: absolute; left: -2px; top: -62px; width: 4px; height: 62px;
+      /* The pick runs 7px past the pole and fades out, so it is stuck in the globe, not resting on it. */
+      .pick { position: absolute; left: -2px; top: -62px; width: 4px; height: 69px;
+        -webkit-mask-image: linear-gradient(180deg, #000 0, #000 88%, transparent 100%);
+        mask-image: linear-gradient(180deg, #000 0, #000 88%, transparent 100%);
         background: linear-gradient(90deg, #f0d29b 50%, #a2763f 50%);
-        clip-path: polygon(0 0, 100% 0, 100% 85%, 50% 100%, 0 85%); z-index: 2; }
+        z-index: 2; }
       .cloth { position: absolute; left: 2px; top: -56px; width: 44px; height: 38px;
         overflow: hidden; z-index: 3; }
       .cloth.square { width: 38px; }
