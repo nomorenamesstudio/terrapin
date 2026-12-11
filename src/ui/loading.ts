@@ -1,6 +1,7 @@
 // The loading screen for Zen and for Cork's first fetch: the first-load loader's markup
 // and CSS (index.html), with a cork globe baked from the real Cork renderer
 // (scripts/build-cork-loader.mjs) and its own cork lines.
+import { t } from '../i18n';
 
 // Waving flag sheets baked by scripts/build-loader.ts (Europe only).
 const FLAGS = ['fr', 'de', 'it', 'es', 'pt', 'se', 'no', 'gr', 'pl', 'ie', 'nl', 'fi'];
@@ -34,11 +35,11 @@ export function createLoading(id: string, label: string, text: string): { remove
         <span class="pole"><span class="pick"></span><span class="cloth"><img src="loader/flags/${flag}.webp" alt="" decoding="async" /></span></span>
       </div>
       <div class="loader-lines" aria-hidden="true">
-        <span>Carving the mountains\u2026</span>
-        <span>Sanding the cork\u2026</span>
-        <span>Painting the oceans\u2026</span>
-        <span>Gluing the coastlines\u2026</span>
-        <span>Sharpening toothpicks\u2026</span>
+        <span>${t('loading.carving')}</span>
+        <span>${t('loading.sanding')}</span>
+        <span>${t('loading.painting')}</span>
+        <span>${t('loading.gluing')}</span>
+        <span>${t('loader.sharpening')}</span>
       </div>
       <p class="sr-only">${text}</p>
     </div>`;

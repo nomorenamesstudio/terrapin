@@ -9,7 +9,7 @@ import {
   trendOf,
   type StatsData,
 } from '../game/stats';
-import { formatTime } from '../game/run';
+import { fmtTime, plural, t } from '../i18n';
 import { REGION_LABEL, REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
@@ -18,7 +18,11 @@ import { createCredit } from './credit';
 import { icon } from './icons';
 import { createRegionPicker } from './region-picker';
 
-const LEVEL_LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const LEVEL_LABEL: Record<Level, string> = {
+  easy: t('level.easy'),
+  medium: t('level.medium'),
+  hard: t('level.hard'),
+};
 const DASH = '\u2014';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -38,39 +42,39 @@ export function createStatsScreen(opts: {
   el.innerHTML = `
     <div class="settings-sheet stats-sheet">
       <header class="settings-head">
-        <button id="btn-stats-back" class="back" type="button" aria-label="Back to start">${icon('back')}<span>Back</span></button>
-        <h1 id="stats-title">Statistics</h1>
+        <button id="btn-stats-back" class="back" type="button" aria-label="${t('aria.backToStart')}">${icon('back')}<span>${t('common.back')}</span></button>
+        <h1 id="stats-title">${t('stats.title')}</h1>
       </header>
       <section class="settings-group" aria-labelledby="stats-totals-title">
-        <h2 id="stats-totals-title">This device</h2>
+        <h2 id="stats-totals-title">${t('stats.thisDevice')}</h2>
         <div class="stats-totals">
-          <div><div class="stat-number" id="stats-started">0</div><div class="stat-label">Runs started</div></div>
-          <div><div class="stat-number" id="stats-finished">0</div><div class="stat-label">Runs finished</div></div>
-          <div><div class="stat-number" id="stats-misses">0</div><div class="stat-label">Total misses</div></div>
+          <div><div class="stat-number" id="stats-started">0</div><div class="stat-label">${t('stats.runsStarted')}</div></div>
+          <div><div class="stat-number" id="stats-finished">0</div><div class="stat-label">${t('stats.runsFinished')}</div></div>
+          <div><div class="stat-number" id="stats-misses">0</div><div class="stat-label">${t('stats.totalMisses')}</div></div>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="stats-best-title">
-        <h2 id="stats-best-title">Best times</h2>
-        <p class="settings-hint">Per region, level and World view. A dash means no finish yet.</p>
+        <h2 id="stats-best-title">${t('stats.bestTimes')}</h2>
+        <p class="settings-hint">${t('stats.bestHint')}</p>
         <table id="stats-best" class="best-table">
-          <caption class="sr-only">Best time per region and level</caption>
-          <thead><tr><th scope="col">Region</th><th scope="col">Easy</th><th scope="col">Medium</th><th scope="col">Hard</th></tr></thead>
+          <caption class="sr-only">${t('stats.bestCaption')}</caption>
+          <thead><tr><th scope="col">${t('stats.region')}</th><th scope="col">${t('level.easy')}</th><th scope="col">${t('level.medium')}</th><th scope="col">${t('level.hard')}</th></tr></thead>
           <tbody></tbody>
         </table>
       </section>
       <section class="settings-group" aria-labelledby="stats-graph-title">
-        <h2 id="stats-graph-title">Times over runs</h2>
+        <h2 id="stats-graph-title">${t('stats.graphTitle')}</h2>
         <div id="stats-region"></div>
-        <div id="stats-level" class="choices stats-levels" role="group" aria-label="Difficulty"></div>
+        <div id="stats-level" class="choices stats-levels" role="group" aria-label="${t('aria.difficulty')}"></div>
         <p id="stats-trend" class="stats-trend" aria-live="polite"></p>
         <p id="stats-chart-summary" class="settings-hint"></p>
         <div id="stats-chart" class="stats-chart"></div>
         <div id="stats-table-wrap" class="sr-only"></div>
       </section>
       <section class="settings-group stats-danger" aria-labelledby="stats-reset-title">
-        <h2 id="stats-reset-title">Reset</h2>
-        <p>Best times and run history are kept on this device only.</p>
-        <button id="btn-stats-reset" class="quiet danger" type="button">Reset statistics</button>
+        <h2 id="stats-reset-title">${t('stats.reset')}</h2>
+        <p>${t('stats.keepP')}</p>
+        <button id="btn-stats-reset" class="quiet danger" type="button">${t('stats.resetButton')}</button>
         <p id="stats-reset-status" class="settings-hint" role="status"></p>
       </section>
     </div>`;
@@ -85,10 +89,10 @@ export function createStatsScreen(opts: {
   resetDialog.setAttribute('aria-describedby', 'reset-warning');
   resetDialog.innerHTML = `
     <div class="reset-panel">
-      <h2 id="reset-title">Reset statistics?</h2>
-      <p id="reset-warning" class="stats-warning">This clears every best time and all run history on this device. It cannot be undone.</p>
-      <button id="btn-stats-cancel" class="quiet" type="button">Keep statistics</button>
-      <button id="btn-stats-confirm" class="go danger-solid" type="button">Yes, reset everything</button>
+      <h2 id="reset-title">${t('stats.resetTitle')}</h2>
+      <p id="reset-warning" class="stats-warning">${t('stats.resetWarning')}</p>
+      <button id="btn-stats-cancel" class="quiet" type="button">${t('stats.keepStatistics')}</button>
+      <button id="btn-stats-confirm" class="go danger-solid" type="button">${t('stats.resetConfirm')}</button>
     </div>`;
   document.body.append(resetDialog);
 
@@ -149,7 +153,7 @@ export function createStatsScreen(opts: {
         const history = timesFor(data, region, level);
         const saved = opts.best(region, level);
         const best = saved === null ? (history.length ? Math.min(...history) : null) : Math.min(saved, ...history);
-        cell.textContent = best === null ? DASH : formatTime(best);
+        cell.textContent = best === null ? DASH : fmtTime(best);
         row.append(cell);
       }
       bestBody.append(row);
@@ -167,10 +171,13 @@ export function createStatsScreen(opts: {
     const table = document.createElement('table');
     table.id = 'stats-table';
     const caption = document.createElement('caption');
-    caption.textContent = `Finished run times for ${REGION_LABEL[selectedRegion]}, ${LEVEL_LABEL[selectedLevel]}.`;
+    caption.textContent = t('stats.caption', {
+      region: REGION_LABEL[selectedRegion],
+      level: LEVEL_LABEL[selectedLevel],
+    });
     const head = document.createElement('thead');
     const headRow = document.createElement('tr');
-    for (const label of ['Run', 'Time']) {
+    for (const label of [t('stats.run'), t('stats.time')]) {
       const th = document.createElement('th');
       th.scope = 'col';
       th.textContent = label;
@@ -183,9 +190,9 @@ export function createStatsScreen(opts: {
       const n = document.createElement('th');
       n.scope = 'row';
       n.textContent = String(i + 1);
-      const t = document.createElement('td');
-      t.textContent = formatTime(time);
-      row.append(n, t);
+      const timeCell = document.createElement('td');
+      timeCell.textContent = fmtTime(time);
+      row.append(n, timeCell);
       body.append(row);
     });
     table.append(caption, head, body);
@@ -196,9 +203,10 @@ export function createStatsScreen(opts: {
     const times = timesFor(data, selectedRegion, selectedLevel);
     // The empty message lives inside the chart, so the trend paragraph carries it
     // only for screen readers (its live region announces the change).
-    const emptyText = `No ${LEVEL_LABEL[selectedLevel]} runs in ${
-      REGION_LABEL[selectedRegion]
-    } yet`;
+    const emptyText = t('stats.empty', {
+      level: LEVEL_LABEL[selectedLevel],
+      region: REGION_LABEL[selectedRegion],
+    });
     trend.classList.toggle('sr-only', times.length === 0);
     trend.textContent = times.length === 0 ? emptyText : trendOf(times).text;
     renderTable(times);
@@ -247,7 +255,7 @@ export function createStatsScreen(opts: {
       hint.setAttribute('x', String(centre));
       hint.setAttribute('y', '102');
       hint.setAttribute('text-anchor', 'middle');
-      hint.textContent = 'Finish a Timed run to see your times here.';
+      hint.textContent = t('stats.emptyHint');
       root.append(placeholder, message, hint);
       chart.append(root);
       return;
@@ -255,9 +263,11 @@ export function createStatsScreen(opts: {
 
     const fastest = Math.min(...times);
     const slowest = Math.max(...times);
-    chartSummary.textContent = `${times.length} ${
-      times.length === 1 ? 'run' : 'runs'
-    } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
+    chartSummary.textContent = t('stats.summary', {
+      runs: plural('stats.runs', times.length),
+      fastest: fmtTime(fastest),
+      slowest: fmtTime(slowest),
+    });
     // Slower times sit at the top and faster at the bottom, so an improving run
     // makes the line fall, matching the "getting faster" wording.
     const points = graphPoints(
@@ -276,10 +286,10 @@ export function createStatsScreen(opts: {
       node.textContent = text;
       root.append(node);
     };
-    label('label-top', formatTime(slowest), 2, plot.top + 4, 'start');
-    label('label-bottom', formatTime(fastest), 2, plot.bottom + 4, 'start');
-    label('label-first', 'First', plot.left, height - 4, 'start');
-    label('label-latest', 'Latest', plot.right, height - 4, 'end');
+    label('label-top', fmtTime(slowest), 2, plot.top + 4, 'start');
+    label('label-bottom', fmtTime(fastest), 2, plot.bottom + 4, 'start');
+    label('label-first', t('stats.first'), plot.left, height - 4, 'start');
+    label('label-latest', t('stats.latest'), plot.right, height - 4, 'end');
 
     if (points.length > 1) {
       const line = svg('polyline');
@@ -339,7 +349,7 @@ export function createStatsScreen(opts: {
     data = loadStats(opts.extras());
     render();
     resetDialog.close();
-    resetStatus.textContent = 'Statistics reset.';
+    resetStatus.textContent = t('stats.resetDone');
   });
   // A backdrop tap closes the dialog; a tap inside the panel does not.
   resetDialog.addEventListener('click', (e) => {

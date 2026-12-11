@@ -1,6 +1,7 @@
 // Start and end screens, per the approved Mix mockup: cream Fraunces type on the
 // globe veil, yellow primary pills and cream-outlined secondary ones.
-import { formatTime, splitFlagCount } from '../game/run';
+import { splitFlagCount } from '../game/run';
+import { fmtTime, plural, t } from '../i18n';
 import { REGION_LABEL } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
@@ -10,18 +11,26 @@ import { createRegionPicker } from './region-picker';
 import { downloadBlob, type CardLook } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
-const LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const LABEL: Record<Level, string> = {
+  easy: t('level.easy'),
+  medium: t('level.medium'),
+  hard: t('level.hard'),
+};
 const HINT: Record<Level, string> = {
-  easy: 'Country names and borders shown',
-  medium: 'Borders shown, no names',
-  hard: 'No names, no borders, true-size microstates',
+  easy: t('start.hint.easy'),
+  medium: t('start.hint.medium'),
+  hard: t('start.hint.hard'),
 };
 const ZEN_LEVELS: ZenLevel[] = ['easy', 'normal', 'hard'];
-const ZEN_LABEL: Record<ZenLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const ZEN_LABEL: Record<ZenLevel, string> = {
+  easy: t('zenLevel.easy'),
+  normal: t('zenLevel.normal'),
+  hard: t('zenLevel.hard'),
+};
 const ZEN_HINT: Record<ZenLevel, string> = {
-  easy: 'Names on the globe and on the flag',
-  normal: 'Flag with the country name',
-  hard: 'Flag only',
+  easy: t('start.zenHint.easy'),
+  normal: t('start.zenHint.normal'),
+  hard: t('start.zenHint.hard'),
 };
 const ZEN_ICON = { easy: 'easy', normal: 'medium', hard: 'hard' } as const;
 
@@ -49,18 +58,18 @@ export function createStartScreen(opts: {
   el.setAttribute('aria-labelledby', 'start-title');
   el.innerHTML = `
     <div class="veil"></div>
-    <button id="btn-stats" class="corner" type="button" aria-label="Statistics">${icon('stats')}</button>
-    <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
+    <button id="btn-stats" class="corner" type="button" aria-label="${t('aria.statistics')}">${icon('stats')}</button>
+    <button id="btn-settings" class="corner" type="button" aria-label="${t('aria.settings')}">${icon('settings')}</button>
     <div class="sheet">
       <img id="start-logo" src="/icon-disc.svg" alt="" width="73" height="73">
       <h1 id="start-title">Terrapin</h1>
       <div id="start-region-pick"></div>
-      <div id="start-modes" class="choices" role="group" aria-label="Mode">
-        <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
-        <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">${icon('zen')}<span>Zen</span></button>
-        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>Timed</span></button>
+      <div id="start-modes" class="choices" role="group" aria-label="${t('aria.mode')}">
+        <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>${t('mode.practice')}</span></button>
+        <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">${icon('zen')}<span>${t('mode.zen')}</span></button>
+        <button type="button" data-mode="speedrun" aria-pressed="${opts.mode === 'speedrun'}">${icon('timer')}<span>${t('mode.speedrun')}</span></button>
       </div>
-      <div id="start-levels" role="group" aria-label="Difficulty">
+      <div id="start-levels" role="group" aria-label="${t('aria.difficulty')}">
         <span class="choices" data-mode-levels="speedrun">
           ${LEVELS.map(
             (l) =>
@@ -75,7 +84,7 @@ export function createStartScreen(opts: {
         </span>
       </div>
       <p id="start-hint"></p>
-      <button id="btn-start" class="go" type="button">${icon('play')}<span>Start</span></button>
+      <button id="btn-start" class="go" type="button">${icon('play')}<span>${t('start.start')}</span></button>
       <p id="start-notice" role="status" hidden></p>
     </div>`;
   app.append(el);
@@ -123,13 +132,13 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
     regionPicker.setValue(currentRegion);
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
-    setText(startLabel, resume ? 'Continue' : 'Start');
+    setText(startLabel, resume ? t('start.continue') : t('start.start'));
     let text: string;
-    if (currentMode === 'zen') text = `${ZEN_HINT[currentZenLevel]}. Progress saved.`;
-    else if (currentMode === 'practice') text = 'Names on the globe. A clock for fun, nothing saved.';
+    if (currentMode === 'zen') text = ZEN_HINT[currentZenLevel];
+    else if (currentMode === 'practice') text = t('start.practiceHint');
     else {
       const best = opts.bestText(currentRegion, currentLevel);
-      text = `${HINT[currentLevel]}.${best ? ` Best ${best}.` : ''}`;
+      text = `${HINT[currentLevel]}${best ? ` ${t('start.best', { time: best })}` : ''}`;
     }
     setText(hint, text);
   };
@@ -208,17 +217,17 @@ export function createEndScreen(opts: {
   el.hidden = true;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', 'Run finished');
+  el.setAttribute('aria-label', t('aria.runFinished'));
   el.innerHTML = `
     <div class="veil"></div>
     <div class="sheet">
       <div id="end-time" class="big"></div>
       <p id="end-summary"></p>
       <div id="end-splits"></div>
-      <button id="btn-end-restart" class="go" type="button">${icon('again')}<span>Play again</span></button>
-      <button id="btn-end-replay" class="quiet" type="button">${icon('replay')}<span>Watch replay</span></button>
-      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span>Share</span></button>
-      <button id="btn-end-menu" class="quiet" type="button">${icon('back')}<span>Back to menu</span></button>
+      <button id="btn-end-restart" class="go" type="button">${icon('again')}<span>${t('end.playAgain')}</span></button>
+      <button id="btn-end-replay" class="quiet" type="button">${icon('replay')}<span>${t('end.watchReplay')}</span></button>
+      <button id="btn-end-share" class="quiet" type="button">${icon('share')}<span>${t('end.share')}</span></button>
+      <button id="btn-end-menu" class="quiet" type="button">${icon('back')}<span>${t('end.backToMenu')}</span></button>
     </div>`;
   app.append(el);
 
@@ -229,19 +238,19 @@ export function createEndScreen(opts: {
   dialog.setAttribute('aria-labelledby', 'share-title');
   dialog.innerHTML = `
     <div class="share-panel">
-      <h2 id="share-title">Share card</h2>
-      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /><span class="share-loading" aria-hidden="true"></span></div>
-      <div id="share-theme" class="choices" role="group" aria-label="Card theme">
-        <button type="button" data-theme="dark">${icon('dark')}<span>Dark</span></button>
-        <button type="button" data-theme="light">${icon('light')}<span>Light</span></button>
+      <h2 id="share-title">${t('share.title')}</h2>
+      <div class="share-preview"><img id="share-preview" alt="${t('share.previewAlt')}" /><span class="share-loading" aria-hidden="true"></span></div>
+      <div id="share-theme" class="choices" role="group" aria-label="${t('aria.cardTheme')}">
+        <button type="button" data-theme="dark">${icon('dark')}<span>${t('theme.dark')}</span></button>
+        <button type="button" data-theme="light">${icon('light')}<span>${t('theme.light')}</span></button>
       </div>
-      <div id="share-style" class="choices" role="group" aria-label="Card globe">
-        <button type="button" data-style="atlas">${icon('atlas')}<span>Atlas</span></button>
-        <button type="button" data-style="lowpoly">${icon('lowpoly')}<span>Low-poly</span></button>
-        <button type="button" data-style="cork">${icon('cork')}<span>Cork</span></button>
+      <div id="share-style" class="choices" role="group" aria-label="${t('aria.cardGlobe')}">
+        <button type="button" data-style="atlas">${icon('atlas')}<span>${t('style.atlas')}</span></button>
+        <button type="button" data-style="lowpoly">${icon('lowpoly')}<span>${t('style.lowpoly')}</span></button>
+        <button type="button" data-style="cork">${icon('cork')}<span>${t('style.cork')}</span></button>
       </div>
-      <button id="btn-share-go" class="go" type="button">${icon('share')}<span id="share-label" aria-live="polite">Share</span></button>
-      <button id="btn-share-close" class="quiet" type="button">Close</button>
+      <button id="btn-share-go" class="go" type="button">${icon('share')}<span id="share-label" aria-live="polite">${t('share.share')}</span></button>
+      <button id="btn-share-close" class="quiet" type="button">${t('common.close')}</button>
     </div>`;
   document.body.append(dialog);
   const preview = dialog.querySelector<HTMLImageElement>('#share-preview')!;
@@ -277,7 +286,7 @@ export function createEndScreen(opts: {
   const choose = (patch: Partial<CardLook>): void => {
     opts.onLook({ ...opts.look(), ...patch });
     paintLook();
-    shareLabel.textContent = 'Share';
+    shareLabel.textContent = t('share.share');
     refreshPreview();
   };
   dialog.querySelector('#share-theme')!.addEventListener('click', (e) => {
@@ -313,7 +322,7 @@ export function createEndScreen(opts: {
   let sharing = false;
 
   share.addEventListener('click', () => {
-    shareLabel.textContent = 'Share';
+    shareLabel.textContent = t('share.share');
     paintLook();
     refreshPreview();
     dialog.showModal();
@@ -338,12 +347,12 @@ export function createEndScreen(opts: {
       navigator
         .share({ files: [file] })
         .then(() => {
-          shareLabel.textContent = 'Shared';
+          shareLabel.textContent = t('share.shared');
         })
         .catch((err: unknown) => {
           // a cancelled share sheet is not a failed share
           if ((err as DOMException | undefined)?.name !== 'AbortError')
-            shareLabel.textContent = 'Share failed';
+            shareLabel.textContent = t('share.failed');
         })
         .finally(() => {
           sharing = false;
@@ -351,27 +360,27 @@ export function createEndScreen(opts: {
       return;
     }
     downloadBlob(file, 'terrapin.png');
-    shareLabel.textContent = 'Image saved';
+    shareLabel.textContent = t('share.saved');
     sharing = false;
   });
 
   return {
     show(stats): void {
-      timeEl.textContent = formatTime(stats.totalMs);
-      const misses = `${stats.misses} ${stats.misses === 1 ? 'miss' : 'misses'}`;
-      summary.textContent = stats.newBest ? `New best, ${misses}` : misses;
+      timeEl.textContent = fmtTime(stats.totalMs);
+      const misses = plural('end.miss', stats.misses);
+      summary.textContent = stats.newBest ? t('end.newBest', { misses }) : misses;
       splits.textContent = '';
       stats.splits.forEach((ms, i) => {
         const row = document.createElement('div');
         row.className = 'row';
         const at = document.createElement('span');
-        at.textContent = `${splitFlagCount(i, stats.total)} flags`;
-        const t = document.createElement('span');
-        t.textContent = formatTime(ms);
-        row.append(at, t);
+        at.textContent = plural('end.flags', splitFlagCount(i, stats.total));
+        const time = document.createElement('span');
+        time.textContent = fmtTime(ms);
+        row.append(at, time);
         splits.append(row);
       });
-      shareLabel.textContent = 'Share';
+      shareLabel.textContent = t('share.share');
       el.hidden = false;
     },
     hide(): void {

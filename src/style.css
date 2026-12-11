@@ -1372,7 +1372,7 @@ a:focus-visible {
 
 /* Practice keeps the clock, marked so a practice time cannot pass for a real run. */
 #hud.practice #hud-timer::after {
-  content: 'Practice';
+  content: attr(data-practice);
   display: block; /* its own line under the clock, so it never moves with the digits */
   width: fit-content;
   margin: 2px auto 4px;

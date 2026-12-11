@@ -5,7 +5,7 @@ import type { Level } from '../types';
 import { REGION_ORDER, isRegion } from '../regions';
 import type { Region } from '../regions';
 import { ALL_EXTRAS, EXTRAS_SETS, extrasKey, isAllExtras, type ExtraCode } from '../worldview';
-import { formatTime } from './run';
+import { fmtTime, t } from '../i18n';
 import { bestKey } from './storage';
 
 export const STATS_KEY = 'terrapin.stats';
@@ -160,23 +160,23 @@ const mean = (values: readonly number[]): number =>
 /** A plain-language verdict from the run times, in the order they were finished. */
 export function trendOf(times: readonly number[]): Trend {
   if (times.length === 0)
-    return { kind: 'none', text: 'No finished runs yet for this region and level.' };
+    return { kind: 'none', text: t('trend.none') };
   if (times.length === 1)
     return {
       kind: 'one',
-      text: 'One finished run so far. Play more to see whether you are getting faster or slower.',
+      text: t('trend.one'),
     };
   if (times.length === 2) {
     const diff = times[1] - times[0];
-    if (diff === 0) return { kind: 'same', text: 'Your latest run matched the one before.' };
+    if (diff === 0) return { kind: 'same', text: t('trend.sameTwo') };
     return diff < 0
       ? {
           kind: 'faster',
-          text: `Your latest run was ${formatTime(Math.abs(diff))} faster than the one before.`,
+          text: t('trend.fasterTwo', { time: fmtTime(Math.abs(diff)) }),
         }
       : {
           kind: 'slower',
-          text: `Your latest run was ${formatTime(diff)} slower than the one before.`,
+          text: t('trend.slowerTwo', { time: fmtTime(diff) }),
         };
   }
 
@@ -187,20 +187,16 @@ export function trendOf(times: readonly number[]): Trend {
   if (Math.abs(diff) < Math.max(250, first * 0.005))
     return {
       kind: 'same',
-      text: 'Your times are holding steady: the latest half averages about the same as the first.',
+      text: t('trend.sameMany'),
     };
   return diff < 0
     ? {
         kind: 'faster',
-        text: `You are getting faster: the latest half averages ${formatTime(
-          Math.abs(diff),
-        )} less than the first half.`,
+        text: t('trend.fasterMany', { time: fmtTime(Math.abs(diff)) }),
       }
     : {
         kind: 'slower',
-        text: `You are getting slower: the latest half averages ${formatTime(
-          diff,
-        )} more than the first half.`,
+        text: t('trend.slowerMany', { time: fmtTime(diff) }),
       };
 }
 

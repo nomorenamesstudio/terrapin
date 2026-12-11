@@ -7,7 +7,8 @@ import { closeLoader, createLoading, preloadLoading } from './ui/loading';
 import { createLabels, labelAnchor } from './globe/labels';
 import { setDebugSkip } from './ui/debug';
 import './globe/progress'; // loaded up front so it reads ?timing before the URL is rewritten
-import { commit, elapsedMs, formatTime, startRun } from './game/run';
+import { commit, elapsedMs, startRun } from './game/run';
+import { applyStaticText, countryName, fmtTime, t } from './i18n';
 import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
@@ -82,6 +83,7 @@ const randomSeed = (): string =>
   (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 16);
 
 async function main(): Promise<void> {
+  applyStaticText();
   // The focus ring is for keyboard users: after a tap or click, a restored focus stays invisible.
   const inputKind = (kind: string) => () => (document.documentElement.dataset.input = kind);
   addEventListener('pointerdown', inputKind('pointer'), true);
@@ -153,7 +155,9 @@ async function main(): Promise<void> {
   applyLevel();
   globe.setStartView(REGION_START[region]);
 
-  const names = new Map<string, string>(data.countries.map((c) => [c.code, c.name]));
+  const names = new Map<string, string>(
+    data.countries.map((c) => [c.code, countryName(c.code, c.name)]),
+  );
 
   const pins = createPins(globe);
   const labels = createLabels(globe);
@@ -183,7 +187,7 @@ async function main(): Promise<void> {
     region,
     bestText: (r, l) => {
       const best = loadBest(r, l, extras);
-      return best ? formatTime(best.totalMs) : null;
+      return best ? fmtTime(best.totalMs) : null;
     },
     countFor: (r) => activeCodes(r, extras).length,
     zenSaved: (r, l) => loadZenProgress(r, l, extras) !== null,
@@ -221,7 +225,11 @@ async function main(): Promise<void> {
     styleBusy = true;
     const loading =
       style === 'cork'
-        ? createLoading('cork-loading', 'Preparing the cork globe', 'Preparing the cork globe\u2026')
+        ? createLoading(
+            'cork-loading',
+            t('loading.cork.title'),
+            t('loading.cork.text'),
+          )
         : null;
     try {
       const ok = await globe.setGlobeStyle(style);
@@ -233,8 +241,8 @@ async function main(): Promise<void> {
         // what is actually on screen, and say so in both places it can be seen.
         globeStyle = 'atlas';
         saveGlobeStyle('atlas');
-        settings.setStyle('atlas', 'Cork could not load. Atlas is showing.');
-        startScreen.notice('Cork could not load. Atlas is showing.');
+        settings.setStyle('atlas', t('notice.corkFailed'));
+        startScreen.notice(t('notice.corkFailed'));
       }
     } finally {
       loading?.remove();
@@ -386,7 +394,7 @@ async function main(): Promise<void> {
   let timer: ReturnType<typeof setInterval> | undefined;
   const tick = (): void => {
     if (!run) return;
-    hud.setTimer(formatTime(elapsedMs(run, performance.now())));
+    hud.setTimer(fmtTime(elapsedMs(run, performance.now())));
   };
 
   // 3-2-1 before every run: no flag, no clock and no commits until it ends. The test
@@ -435,7 +443,7 @@ async function main(): Promise<void> {
     lastOrder = [];
     lastStats = null;
     showFlag(null);
-    hud.setTimer(formatTime(0));
+    hud.setTimer(fmtTime(0));
     hud.setCount(0, TOTAL);
     app.focus({ preventScroll: true });
     countIn(3);
@@ -534,7 +542,7 @@ async function main(): Promise<void> {
     startScreen.notice(null);
     startScreen.hide();
     app.inert = true;
-    const loading = createLoading('zen-loading', 'Preparing Zen', 'Preparing the cork globe\u2026');
+    const loading = createLoading('zen-loading', t('loading.zen.title'), t('loading.zen.text'));
     try {
       const { createZenSession } = await import('./zen/play');
       const session = await createZenSession({
@@ -557,7 +565,7 @@ async function main(): Promise<void> {
       app.inert = false;
       startScreen.show();
       startScreen.refresh();
-      startScreen.notice('Zen could not load. Timed is ready.');
+      startScreen.notice(t('notice.zenFailed'));
       document.querySelector<HTMLElement>('#btn-start')?.focus();
     } finally {
       zenStarting = false;
@@ -659,7 +667,7 @@ async function main(): Promise<void> {
     hud.setCount(TOTAL, TOTAL);
     showFlag(null);
     tick();
-    hud.flash(`All ${TOTAL} flags placed in ${formatTime(run!.finishedMs ?? 0)}`);
+    hud.flash(t('hud.practiceDone', { total: TOTAL, time: fmtTime(run!.finishedMs ?? 0) }));
     countTimer = setTimeout(leave, 1800);
   }
 
@@ -751,7 +759,7 @@ async function main(): Promise<void> {
     globe.setView(viewAt(replay, 0));
     hud.show();
     hud.setPlayback(true);
-    hud.setTimer(formatTime(0));
+    hud.setTimer(fmtTime(0));
     hud.setCount(0, TOTAL);
     hud.setCountdown('');
     showFlag(lastOrder[0] ?? null);
@@ -766,8 +774,8 @@ async function main(): Promise<void> {
     const stats = lastStats;
     if (!playing || !replay || !stats) return;
     const duration = replayDurationMs(replay);
-    const t = Math.min(duration, performance.now() - playbackStart);
-    while (playbackCommit < replay.commits.length && replay.commits[playbackCommit][0] <= t) {
+    const elapsed = Math.min(duration, performance.now() - playbackStart);
+    while (playbackCommit < replay.commits.length && replay.commits[playbackCommit][0] <= elapsed) {
       const [at, hit] = replay.commits[playbackCommit];
       playbackCommit += 1;
       const view = viewAt(replay, at);
@@ -780,14 +788,14 @@ async function main(): Promise<void> {
       } else {
         const penalty = RULES[stats.level].penaltyMs;
         playbackPenalty += penalty;
-        const miss = hit ? names.get(hit) ?? hit : 'ocean';
+        const miss = hit ? names.get(hit) ?? hit : t('ocean');
         pins.bounce();
-        hud.flash(`Miss: ${miss} (+${penalty / 1000} s)`);
+        hud.flash(t('hud.miss', { name: miss, penalty: penalty / 1000 }));
       }
     }
-    globe.setView(viewAt(replay, t));
-    hud.setTimer(formatTime(Math.min(replay.totalMs, t + playbackPenalty)));
-    if (t >= duration) {
+    globe.setView(viewAt(replay, elapsed));
+    hud.setTimer(fmtTime(Math.min(replay.totalMs, elapsed + playbackPenalty)));
+    if (elapsed >= duration) {
       stopPlayback();
       return;
     }
@@ -801,7 +809,7 @@ async function main(): Promise<void> {
   function stopPlayback(): void {
     if (!playing) return;
     haltPlayback();
-    if (lastStats) hud.setTimer(formatTime(lastStats.totalMs));
+    if (lastStats) hud.setTimer(fmtTime(lastStats.totalMs));
     hud.hide();
     hud.setCountdown('');
     showFlag(null);
@@ -847,7 +855,14 @@ async function main(): Promise<void> {
       }
     } else {
       pins.bounce();
-      hud.flash(`Miss: ${hitCode ? (names.get(hitCode) ?? hitCode) : 'ocean'}${practiceRun ? '' : ' (+2 s)'}`);
+      hud.flash(
+        practiceRun
+          ? t('hud.missNoPenalty', { name: hitCode ? (names.get(hitCode) ?? hitCode) : t('ocean') })
+          : t('hud.miss', {
+              name: hitCode ? (names.get(hitCode) ?? hitCode) : t('ocean'),
+              penalty: rules.penaltyMs / 1000,
+            }),
+      );
     }
     requestRender();
   };
@@ -939,8 +954,8 @@ async function main(): Promise<void> {
   if (!(await initialStyleReady)) {
     globeStyle = 'atlas';
     saveGlobeStyle('atlas');
-    settings.setStyle('atlas', 'Cork could not load. Atlas is showing.');
-    startScreen.notice('Cork could not load. Atlas is showing.');
+    settings.setStyle('atlas', t('notice.corkFailed'));
+    startScreen.notice(t('notice.corkFailed'));
   }
   globe.render();
   overlay();
@@ -962,5 +977,5 @@ main().catch((error: unknown) => {
   const loader = document.querySelector('#loader');
   loader?.classList.add('failed');
   const text = loader?.querySelector('#loader-message');
-  if (text) text.textContent = 'Could not load. Check your connection and reload.';
+  if (text) text.textContent = t('error.load');
 });
