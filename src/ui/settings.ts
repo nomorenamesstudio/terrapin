@@ -10,7 +10,14 @@ import {
   type ThemeChoice,
 } from '../settings';
 import { EXTRA_CODES, EXTRA_LABEL, type CrimeaChoice, type ExtraCode } from '../worldview';
-import { countryName, t } from '../i18n';
+import {
+  autoLanguage,
+  countryName,
+  LANGUAGE_NAMES,
+  LANG_CHOICES,
+  t,
+  type LangChoice,
+} from '../i18n';
 import { createCredit } from './credit';
 import { icon } from './icons';
 
@@ -54,6 +61,8 @@ export function createSettingsScreen(opts: {
   style: GlobeStyle;
   extras: ExtraCode[];
   crimea: CrimeaChoice;
+  language: LangChoice;
+  onLanguage(choice: LangChoice): void;
   onTheme(choice: ThemeChoice): void;
   onStyle(style: GlobeStyle): void;
   onExtras(extras: ExtraCode[]): void;
@@ -71,6 +80,15 @@ export function createSettingsScreen(opts: {
         <button id="btn-settings-back" class="back" type="button" aria-label="${t('aria.backToStart')}">${icon('back')}<span>${t('common.back')}</span></button>
         <h1 id="settings-title">${t('settings.title')}</h1>
       </header>
+      <section class="settings-group" aria-labelledby="settings-language-label">
+        <h2 id="settings-language-label">${t('settings.language')}</h2>
+        <div id="settings-language" class="choices language-choices" role="group" aria-labelledby="settings-language-label">
+          ${LANG_CHOICES.map(
+            (choice) =>
+              `<button type="button" data-language="${choice}" data-native-language>${choice === 'auto' ? `${t('language.auto')} (${LANGUAGE_NAMES[autoLanguage()]})` : LANGUAGE_NAMES[choice]}</button>`,
+          ).join('')}
+        </div>
+      </section>
       <section class="settings-group" aria-labelledby="settings-theme-label">
         <h2 id="settings-theme-label">${t('settings.theme')}</h2>
         <div id="settings-theme" class="choices" role="group" aria-labelledby="settings-theme-label">
@@ -144,6 +162,7 @@ export function createSettingsScreen(opts: {
   document.body.append(el);
   el.querySelector('.settings-sheet')!.append(createCredit('settings-credit'));
 
+  const languageGroup = el.querySelector<HTMLElement>('#settings-language')!;
   const themeGroup = el.querySelector<HTMLElement>('#settings-theme')!;
   const styleGroup = el.querySelector<HTMLElement>('#settings-style')!;
   const styleHint = el.querySelector<HTMLElement>('#settings-style-hint')!;
@@ -155,6 +174,8 @@ export function createSettingsScreen(opts: {
   let styleNote: string | null = null;
 
   const paint = (): void => {
+    for (const b of languageGroup.querySelectorAll<HTMLElement>('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.language === opts.language));
     for (const b of themeGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.theme === opts.theme));
     for (const b of aimGroup.querySelectorAll<HTMLElement>('button'))
@@ -169,6 +190,13 @@ export function createSettingsScreen(opts: {
   };
   paint();
 
+  languageGroup.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-language]');
+    if (!btn) return;
+    opts.language = btn.dataset.language as LangChoice;
+    paint();
+    opts.onLanguage(opts.language);
+  });
   themeGroup.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-theme]');
     if (!btn) return;
