@@ -16,6 +16,7 @@ import type { Level } from '../types';
 import type { ExtraCode } from '../worldview';
 import { createCredit } from './credit';
 import { icon } from './icons';
+import { createRegionPicker } from './region-picker';
 
 const LEVEL_LABEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const DASH = '\u2014';
@@ -59,8 +60,8 @@ export function createStatsScreen(opts: {
       </section>
       <section class="settings-group" aria-labelledby="stats-graph-title">
         <h2 id="stats-graph-title">Times over runs</h2>
-        <div id="stats-region" class="choices" role="group" aria-label="Region"></div>
-        <div id="stats-level" class="choices stats-levels" role="group" aria-label="Level"></div>
+        <div id="stats-region"></div>
+        <div id="stats-level" class="choices stats-levels" role="group" aria-label="Difficulty"></div>
         <p id="stats-trend" class="stats-trend" aria-live="polite"></p>
         <p id="stats-chart-summary" class="settings-hint"></p>
         <div id="stats-chart" class="stats-chart"></div>
@@ -70,16 +71,26 @@ export function createStatsScreen(opts: {
         <h2 id="stats-reset-title">Reset</h2>
         <p>Best times and run history are kept on this device only.</p>
         <button id="btn-stats-reset" class="quiet danger" type="button">Reset statistics</button>
-        <div id="stats-confirm" hidden>
-          <p class="stats-warning">This clears every best time and all run history on this device. It cannot be undone.</p>
-          <button id="btn-stats-cancel" class="quiet" type="button">Keep statistics</button>
-          <button id="btn-stats-confirm" class="go danger-solid" type="button">Yes, reset everything</button>
-        </div>
         <p id="stats-reset-status" class="settings-hint" role="status"></p>
       </section>
     </div>`;
   document.body.append(el);
   el.querySelector('.settings-sheet')!.append(createCredit('stats-credit'));
+
+  // The reset confirmation is a native <dialog> in the top layer, like the share
+  // card, so Escape and a backdrop tap cancel it and focus returns to the button.
+  const resetDialog = document.createElement('dialog');
+  resetDialog.id = 'reset-dialog';
+  resetDialog.setAttribute('aria-labelledby', 'reset-title');
+  resetDialog.setAttribute('aria-describedby', 'reset-warning');
+  resetDialog.innerHTML = `
+    <div class="reset-panel">
+      <h2 id="reset-title">Reset statistics?</h2>
+      <p id="reset-warning" class="stats-warning">This clears every best time and all run history on this device. It cannot be undone.</p>
+      <button id="btn-stats-cancel" class="quiet" type="button">Keep statistics</button>
+      <button id="btn-stats-confirm" class="go danger-solid" type="button">Yes, reset everything</button>
+    </div>`;
+  document.body.append(resetDialog);
 
   const started = el.querySelector<HTMLElement>('#stats-started')!;
   const finished = el.querySelector<HTMLElement>('#stats-finished')!;
@@ -92,9 +103,8 @@ export function createStatsScreen(opts: {
   const chart = el.querySelector<HTMLElement>('#stats-chart')!;
   const tableWrap = el.querySelector<HTMLElement>('#stats-table-wrap')!;
   const resetButton = el.querySelector<HTMLButtonElement>('#btn-stats-reset')!;
-  const confirmBox = el.querySelector<HTMLElement>('#stats-confirm')!;
-  const cancelReset = el.querySelector<HTMLButtonElement>('#btn-stats-cancel')!;
-  const confirmReset = el.querySelector<HTMLButtonElement>('#btn-stats-confirm')!;
+  const cancelReset = resetDialog.querySelector<HTMLButtonElement>('#btn-stats-cancel')!;
+  const confirmReset = resetDialog.querySelector<HTMLButtonElement>('#btn-stats-confirm')!;
   const resetStatus = el.querySelector<HTMLElement>('#stats-reset-status')!;
   const back = el.querySelector<HTMLButtonElement>('#btn-stats-back')!;
   const startScreen = document.querySelector<HTMLElement>('#start-screen');
@@ -102,21 +112,21 @@ export function createStatsScreen(opts: {
   let data: StatsData = loadStats(opts.extras());
   let selectedRegion: Region = 'europe';
   let selectedLevel: Level = 'easy';
-
-  const button = (label: string): HTMLButtonElement => {
+  const regionPicker = createRegionPicker({
+    mount: regionGroup,
+    listId: 'stats-region-list',
+    value: selectedRegion,
+    label: (r) => REGION_LABEL[r],
+    onChange: (r) => {
+      selectedRegion = r;
+      renderGraph();
+    },
+  });
+  for (const level of LEVELS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = label;
-    return b;
-  };
-  for (const region of REGION_ORDER) {
-    const b = button(REGION_LABEL[region]);
-    b.dataset.region = region;
-    regionGroup.append(b);
-  }
-  for (const level of LEVELS) {
-    const b = button(LEVEL_LABEL[level]);
     b.dataset.level = level;
+    b.innerHTML = `${icon(level)}<span>${LEVEL_LABEL[level]}</span>`;
     levelGroup.append(b);
   }
 
@@ -147,8 +157,7 @@ export function createStatsScreen(opts: {
   };
 
   const renderPressed = (): void => {
-    for (const b of regionGroup.querySelectorAll<HTMLElement>('button'))
-      b.setAttribute('aria-pressed', String(b.dataset.region === selectedRegion));
+    regionPicker.setValue(selectedRegion);
     for (const b of levelGroup.querySelectorAll<HTMLElement>('button'))
       b.setAttribute('aria-pressed', String(b.dataset.level === selectedLevel));
   };
@@ -185,35 +194,19 @@ export function createStatsScreen(opts: {
 
   const renderGraph = (): void => {
     const times = timesFor(data, selectedRegion, selectedLevel);
-    trend.textContent = trendOf(times).text;
+    // The empty message lives inside the chart, so the trend paragraph carries it
+    // only for screen readers (its live region announces the change).
+    const emptyText = `No ${LEVEL_LABEL[selectedLevel]} runs in ${
+      REGION_LABEL[selectedRegion]
+    } yet`;
+    trend.classList.toggle('sr-only', times.length === 0);
+    trend.textContent = times.length === 0 ? emptyText : trendOf(times).text;
     renderTable(times);
     chart.replaceChildren();
-    if (times.length === 0) {
-      chartSummary.textContent = '';
-      const empty = document.createElement('p');
-      empty.className = 'stats-empty';
-      empty.textContent = 'No finished runs to graph yet.';
-      chart.append(empty);
-      return;
-    }
-
-    const fastest = Math.min(...times);
-    const slowest = Math.max(...times);
-    chartSummary.textContent = `${times.length} ${
-      times.length === 1 ? 'run' : 'runs'
-    } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
 
     const width = 320;
     const height = 176;
     const plot = { left: 48, top: 24, right: 300, bottom: 148 };
-    // Slower times sit at the top and faster at the bottom, so an improving run
-    // makes the line fall, matching the "getting faster" wording.
-    const points = graphPoints(
-      times,
-      plot.right - plot.left,
-      plot.bottom - plot.top,
-      8,
-    ).map((p) => ({ x: p.x + plot.left, y: p.y + plot.top }));
     const root = svg('svg');
     root.setAttribute('viewBox', `0 0 ${width} ${height}`);
     root.setAttribute('aria-hidden', 'true');
@@ -232,6 +225,47 @@ export function createStatsScreen(opts: {
     yAxis.setAttribute('y2', String(plot.bottom));
     yAxis.setAttribute('class', 'axis');
     root.append(axis, yAxis);
+
+    if (times.length === 0) {
+      chartSummary.textContent = '';
+      const centre = (plot.left + plot.right) / 2;
+      // A faint rule keeps the plot area recognisable, so nothing jumps when data arrives.
+      const placeholder = svg('line');
+      placeholder.setAttribute('x1', String(plot.left));
+      placeholder.setAttribute('y1', String((plot.top + plot.bottom) / 2));
+      placeholder.setAttribute('x2', String(plot.right));
+      placeholder.setAttribute('y2', String((plot.top + plot.bottom) / 2));
+      placeholder.setAttribute('class', 'stats-empty-line');
+      const message = svg('text');
+      message.setAttribute('class', 'stats-empty-message');
+      message.setAttribute('x', String(centre));
+      message.setAttribute('y', '74');
+      message.setAttribute('text-anchor', 'middle');
+      message.textContent = emptyText;
+      const hint = svg('text');
+      hint.setAttribute('class', 'stats-empty-hint');
+      hint.setAttribute('x', String(centre));
+      hint.setAttribute('y', '102');
+      hint.setAttribute('text-anchor', 'middle');
+      hint.textContent = 'Finish a Timed run to see your times here.';
+      root.append(placeholder, message, hint);
+      chart.append(root);
+      return;
+    }
+
+    const fastest = Math.min(...times);
+    const slowest = Math.max(...times);
+    chartSummary.textContent = `${times.length} ${
+      times.length === 1 ? 'run' : 'runs'
+    } \u00b7 fastest ${formatTime(fastest)} \u00b7 slowest ${formatTime(slowest)}`;
+    // Slower times sit at the top and faster at the bottom, so an improving run
+    // makes the line fall, matching the "getting faster" wording.
+    const points = graphPoints(
+      times,
+      plot.right - plot.left,
+      plot.bottom - plot.top,
+      8,
+    ).map((p) => ({ x: p.x + plot.left, y: p.y + plot.top }));
 
     const label = (cls: string, text: string, x: number, y: number, anchor: string): void => {
       const node = svg('text');
@@ -273,16 +307,10 @@ export function createStatsScreen(opts: {
     renderGraph();
   };
 
-  const cancelConfirmation = (focus = true): void => {
-    confirmBox.hidden = true;
-    resetButton.hidden = false;
-    resetStatus.textContent = '';
-    if (focus) resetButton.focus();
-  };
-
   const close = (): void => {
     if (el.hidden) return;
-    cancelConfirmation(false);
+    if (resetDialog.open) resetDialog.close();
+    resetStatus.textContent = '';
     el.hidden = true;
     if (startScreen) startScreen.inert = false;
     (document.querySelector<HTMLElement>('#btn-stats') ?? back).focus();
@@ -293,13 +321,6 @@ export function createStatsScreen(opts: {
       (node) => !node.hasAttribute('disabled') && node.offsetParent !== null,
     );
 
-  regionGroup.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-region]');
-    if (!b) return;
-    selectedRegion = b.dataset.region as Region;
-    renderPressed();
-    renderGraph();
-  });
   levelGroup.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-level]');
     if (!b) return;
@@ -308,19 +329,24 @@ export function createStatsScreen(opts: {
     renderGraph();
   });
   resetButton.addEventListener('click', () => {
-    confirmBox.hidden = false;
-    resetButton.hidden = true;
     resetStatus.textContent = '';
+    if (!resetDialog.open) resetDialog.showModal();
     cancelReset.focus();
   });
-  cancelReset.addEventListener('click', () => cancelConfirmation());
+  cancelReset.addEventListener('click', () => resetDialog.close());
   confirmReset.addEventListener('click', () => {
     opts.onReset();
     data = loadStats(opts.extras());
-    cancelConfirmation(false);
     render();
+    resetDialog.close();
     resetStatus.textContent = 'Statistics reset.';
-    resetButton.focus();
+  });
+  // A backdrop tap closes the dialog; a tap inside the panel does not.
+  resetDialog.addEventListener('click', (e) => {
+    if (e.target === resetDialog) resetDialog.close();
+  });
+  resetDialog.addEventListener('close', () => {
+    if (!el.hidden) resetButton.focus();
   });
   back.addEventListener('click', () => close());
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -340,13 +366,12 @@ export function createStatsScreen(opts: {
     }
   });
 
-  // Escape also works after a tap on a non-focusable part of the screen. While the
-  // reset warning is open it cancels that warning instead of leaving the page.
+  // Escape also works after a tap on a non-focusable part of the screen. The reset
+  // dialog handles its own Escape, so only the screen itself closes here.
   document.addEventListener('keydown', (e) => {
-    if (el.hidden || e.key !== 'Escape') return;
+    if (el.hidden || e.key !== 'Escape' || resetDialog.open) return;
     e.preventDefault();
-    if (!confirmBox.hidden) cancelConfirmation();
-    else close();
+    close();
   });
 
   return {
@@ -355,7 +380,8 @@ export function createStatsScreen(opts: {
       selectedRegion = region;
       selectedLevel = level;
       data = loadStats(opts.extras());
-      cancelConfirmation(false);
+      if (resetDialog.open) resetDialog.close();
+      resetStatus.textContent = '';
       render();
       el.hidden = false;
       if (startScreen) startScreen.inert = true;

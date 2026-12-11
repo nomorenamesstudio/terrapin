@@ -3,6 +3,8 @@ import {
   CARD,
   INSET,
   WORLD_MAP,
+  bandRect,
+  worldBand,
   flatProject,
   insetCentres,
   layoutWorldMarks,
@@ -16,7 +18,7 @@ describe('share card insets', () => {
   it('treats a near-side flag outside the drawn globe as off-card', () => {
     const marks = [
       point(540, 500), // Europe, on the card
-      point(540, 1056), // near side, but below the 1000 px globe band
+      point(540, 1400), // near side, but below the 1350 px globe band
       point(-4, 300), // near side, but past the left edge
       point(540, 500, false), // far side, inside the frame
     ];
@@ -31,30 +33,40 @@ describe('share card insets', () => {
       expect(worldCardMode(region)).toBe('globe');
   });
 
-  it('projects the flat world map from corner to corner', () => {
-    expect(flatProject([-180, 90])).toEqual({ x: WORLD_MAP.x, y: WORLD_MAP.y });
-    expect(flatProject([180, -90])).toEqual({
-      x: WORLD_MAP.x + WORLD_MAP.width,
-      y: WORLD_MAP.y + WORLD_MAP.height,
+  it('splits the flat world map into two stacked halves cut at 25 W and 155 E', () => {
+    expect(worldBand(0)).toBe(0); // Europe and Africa on top
+    expect(worldBand(150)).toBe(0); // Australia's east coast
+    expect(worldBand(178)).toBe(1); // Fiji, with the Pacific and the Americas below
+    expect(worldBand(-75)).toBe(1);
+    const top = bandRect(0);
+    const bottom = bandRect(1);
+    expect(top.y + top.height).toBeLessThan(bottom.y);
+    expect(flatProject([-25, WORLD_MAP.top])).toEqual({ x: top.x, y: top.y });
+    expect(flatProject([65, WORLD_MAP.bottom])).toEqual({
+      x: top.x + top.width / 2,
+      y: top.y + top.height,
     });
-    expect(flatProject([0, 0])).toEqual({
-      x: WORLD_MAP.x + WORLD_MAP.width / 2,
-      y: WORLD_MAP.y + WORLD_MAP.height / 2,
-    });
+    // across the antimeridian the bottom half stays continuous
+    const west = flatProject([179, 0]).x;
+    const east = flatProject([-179, 0]).x;
+    expect(east - west).toBeCloseTo((2 / 180) * WORLD_MAP.width, 6);
+    // a point just past a half's edge lands just outside it, never across the map
+    expect(flatProject([-26, 0], 0).x).toBeLessThan(top.x);
   });
 
-  it('lays out all 197 World marks inside the map, apart and deterministically', () => {
+  it('lays out all 197 World marks inside the half, apart and deterministically', () => {
     // A worst case for the layout: every flag planted at the same point.
     const marks = Array.from({ length: 197 }, (_, i) => ({ code: `C${i}`, x: 500, y: 400 }));
-    const a = layoutWorldMarks(marks);
-    const b = layoutWorldMarks(marks);
+    const area = bandRect(0);
+    const a = layoutWorldMarks(marks, area);
+    const b = layoutWorldMarks(marks, area);
     expect(a).toEqual(b);
     expect(a).toHaveLength(197);
     for (const p of a) {
-      expect(p.x).toBeGreaterThanOrEqual(WORLD_MAP.x);
-      expect(p.x).toBeLessThanOrEqual(WORLD_MAP.x + WORLD_MAP.width);
-      expect(p.y).toBeGreaterThanOrEqual(WORLD_MAP.y + WORLD_MAP.pinHeight);
-      expect(p.y).toBeLessThanOrEqual(WORLD_MAP.y + WORLD_MAP.height);
+      expect(p.x).toBeGreaterThanOrEqual(area.x);
+      expect(p.x).toBeLessThanOrEqual(area.x + area.width);
+      expect(p.y).toBeGreaterThanOrEqual(area.y + WORLD_MAP.pinHeight);
+      expect(p.y).toBeLessThanOrEqual(area.y + area.height);
     }
     for (let i = 0; i < a.length; i++)
       for (let j = i + 1; j < a.length; j++)
@@ -64,8 +76,8 @@ describe('share card insets', () => {
   });
 
   it('leaves a lone mark exactly where it was planted', () => {
-    expect(layoutWorldMarks([{ code: 'NZ', x: 1040, y: 700 }])).toEqual([
-      { code: 'NZ', x: 1040, y: 700 },
+    expect(layoutWorldMarks([{ code: 'NZ', x: 1040, y: 300 }])).toEqual([
+      { code: 'NZ', x: 1040, y: 300 },
     ]);
   });
 

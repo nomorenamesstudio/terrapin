@@ -91,6 +91,12 @@ body {
   pointer-events: none;
 }
 
+/* The aim dot belongs to a run: no dot over the menu or the results. */
+#app:has(#start-screen:not([hidden])) #dot,
+#app:has(#end-screen:not([hidden])) #dot {
+  display: none;
+}
+
 /* Aim options (Settings): the default dot above, then these. The Settings buttons
    draw the same shapes in .aim-sample. */
 :root[data-reticle='laser'] #dot,
@@ -338,7 +344,8 @@ a:focus-visible {
 /* ---- leave confirmation ---- */
 
 #leave-dialog,
-#share-dialog {
+#share-dialog,
+#reset-dialog {
   width: min(320px, calc(100vw - 48px));
   padding: 0;
   border: 1.5px solid var(--c-rule);
@@ -348,13 +355,26 @@ a:focus-visible {
   font-family: var(--font-body);
 }
 
+/* The card is tall: let the dialog scroll inside itself on a short phone rather
+   than squeezing the preview or letting the buttons leave the screen. */
+#share-dialog {
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 #leave-dialog::backdrop,
-#share-dialog::backdrop {
+#share-dialog::backdrop,
+#reset-dialog::backdrop {
   background: var(--c-veil);
 }
 
 #leave-dialog .leave-panel,
-#share-dialog .share-panel {
+#share-dialog .share-panel,
+#reset-dialog .reset-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -363,7 +383,8 @@ a:focus-visible {
 }
 
 #leave-dialog h2,
-#share-dialog h2 {
+#share-dialog h2,
+#reset-dialog h2 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
@@ -372,7 +393,8 @@ a:focus-visible {
   letter-spacing: -0.01em;
 }
 
-#leave-dialog p {
+#leave-dialog p,
+#reset-dialog p {
   margin: 0 0 8px;
   color: var(--c-muted);
   font-size: 15px;
@@ -382,12 +404,15 @@ a:focus-visible {
 #leave-dialog .go,
 #leave-dialog .quiet,
 #share-dialog .go,
-#share-dialog .quiet {
+#share-dialog .quiet,
+#reset-dialog .go,
+#reset-dialog .quiet {
   width: 100%;
   margin: 0;
 }
 
 #share-dialog .share-panel {
+  flex: none;
   gap: 12px;
   padding-top: 22px;
 }
@@ -396,10 +421,13 @@ a:focus-visible {
   font-size: 24px;
 }
 
-/* The card is 1080x1350 (4:5); the preview keeps that shape. */
+/* The card is 1080x1920 (9:16); the preview keeps that shape. It must not shrink
+   when the dialog is short, or the card would be squashed. */
 .share-preview {
-  width: 176px;
-  aspect-ratio: 4 / 5;
+  position: relative;
+  flex: none;
+  width: min(200px, 52vw);
+  aspect-ratio: 9 / 16;
   margin: 0 auto 4px;
   overflow: hidden;
   border-radius: 12px;
@@ -410,6 +438,7 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
   transition: opacity 0.2s;
 }
 
@@ -419,6 +448,42 @@ a:focus-visible {
 
 .share-preview img:not([src]) {
   visibility: hidden;
+}
+
+/* A quiet spinner over the card while a new one renders (Cork can take a while). */
+.share-loading {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: color-mix(in srgb, var(--c-bg) 55%, transparent);
+}
+
+.share-preview.pending .share-loading {
+  display: grid;
+}
+
+.share-loading::after {
+  content: '';
+  width: 30px;
+  height: 30px;
+  border: 3px solid color-mix(in srgb, var(--c-cream) 25%, transparent);
+  border-top-color: var(--c-accent-ink);
+  border-radius: 50%;
+  animation: share-spin 0.8s linear infinite;
+}
+
+@keyframes share-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+#share-dialog .choices button {
+  gap: 6px;
+  padding: 0 5px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 #share-dialog .go:disabled {
@@ -623,15 +688,23 @@ a:focus-visible {
 #start-screen .sheet {
   height: 100%;
   overflow-y: auto;
-  /* Top-anchored: switching mode only moves what is below the mode row (the Start button). */
-  justify-content: flex-start;
+  /* Safe centre: every mode reserves the same level row, so the menu stays put;
+     if it ever overflows it starts at the top instead of clipping. */
+  justify-content: safe center;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  padding-top: calc(env(safe-area-inset-top, 0px) + clamp(16px, 16vh, 140px));
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
 }
 
-/* Start: title, three level tiles, one explanatory line, primary Start. */
+/* Start: icon, title, three level tiles, one explanatory line, primary Start. */
+
+#start-logo {
+  display: block;
+  width: 73px;
+  height: 73px;
+  margin: 0 auto 12px;
+}
 
 #start-title {
   margin: 0 0 28px;
@@ -665,22 +738,33 @@ a:focus-visible {
   margin-bottom: 16px;
 }
 
+/* Every mode's row shares one grid cell: the tallest reserves the height, so a
+   centred menu does not jump when Practice has no row and Timed/Zen do. */
+#start-levels {
+  display: grid;
+}
+
 #start-levels [data-mode-levels] {
+  grid-area: 1 / 1;
   width: 100%;
 }
 
 #start-levels [data-mode-levels][hidden] {
-  display: none;
+  display: flex;
+  visibility: hidden;
 }
 
 /* Region: a custom dropdown so every choice shows its globe. */
-#start-region-pick {
+.region-pick {
   position: relative;
+}
+
+#start-region-pick {
   width: min(100%, 340px);
   margin: 0 auto 16px;
 }
 
-#start-regions {
+.region-btn {
   width: 100%;
   min-height: 50px;
   display: flex;
@@ -697,16 +781,16 @@ a:focus-visible {
   text-align: left;
 }
 
-#start-regions .region-name {
+.region-btn .region-name {
   flex: 1;
 }
 
-#start-regions > .ph {
+.region-btn > .ph {
   width: 16px;
   height: 16px;
 }
 
-#start-region-list {
+.region-list {
   position: absolute;
   left: 0;
   right: 0;
@@ -724,11 +808,11 @@ a:focus-visible {
   animation: menu-in 0.16s ease-out;
 }
 
-#start-region-list[hidden] {
+.region-list[hidden] {
   display: none;
 }
 
-#start-region-list li {
+.region-list li {
   min-height: 46px;
   display: flex;
   align-items: center;
@@ -741,7 +825,7 @@ a:focus-visible {
   opacity: 0.65;
 }
 
-#start-region-list li[aria-selected='true'] {
+.region-list li[aria-selected='true'] {
   opacity: 1;
   background: color-mix(in srgb, var(--c-accent-ink) 8%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--c-accent-ink);
@@ -1187,11 +1271,21 @@ a:focus-visible {
   fill: var(--c-accent-ink);
 }
 
-.stats-empty {
-  margin: 8px 0 0;
-  color: var(--c-muted);
-  font-size: 14px;
-  line-height: 1.4;
+.stats-svg .stats-empty-line {
+  stroke: var(--c-rule);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 6;
+}
+
+.stats-svg .stats-empty-message {
+  fill: var(--c-cream);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stats-svg .stats-empty-hint {
+  fill: var(--c-muted);
+  font-size: 11px;
 }
 
 #stats-screen .quiet,
@@ -1208,15 +1302,10 @@ a:focus-visible {
   color: var(--c-cream);
 }
 
-#stats-confirm {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#stats-confirm[hidden] {
-  display: none;
+/* A destructive primary: solid danger fill, readable ink in both themes. */
+.danger-solid {
+  background: var(--c-heart);
+  color: var(--c-space);
 }
 
 .stats-warning {
@@ -1262,6 +1351,11 @@ a:focus-visible {
   #start-screen .sheet {
     padding-left: 20px;
     padding-right: 20px;
+  }
+
+  #start-logo {
+    width: 62px;
+    height: 62px;
   }
 
   #start-title {
@@ -1318,8 +1412,9 @@ a:focus-visible {
   outline: none;
 }
 
-/* Menu: a stable layout and short transitions, so switching mode never jumps. */
-#start-levels [data-mode-levels] {
+/* Menu: a stable layout and short transitions, so switching mode never jumps.
+   The selector starts matching when `hidden` is removed, which restarts the fade. */
+#start-levels [data-mode-levels]:not([hidden]) {
   animation: menu-in 0.22s ease-out;
 }
 
@@ -1340,6 +1435,10 @@ a:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   #start-levels [data-mode-levels] {
+    animation: none;
+  }
+
+  .share-loading::after {
     animation: none;
   }
 

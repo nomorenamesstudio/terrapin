@@ -1,12 +1,12 @@
 // Start and end screens, per the approved Mix mockup: cream Fraunces type on the
 // globe veil, yellow primary pills and cream-outlined secondary ones.
 import { formatTime, splitFlagCount } from '../game/run';
-import { REGION_LABEL, REGION_ORDER } from '../regions';
+import { REGION_LABEL } from '../regions';
 import type { Region } from '../regions';
 import type { Level } from '../types';
 import type { ModeChoice, ZenLevel } from '../settings';
 import { icon } from './icons';
-import { REGION_ICON } from './region-icons';
+import { createRegionPicker } from './region-picker';
 import { downloadBlob, type CardLook } from './share';
 
 const LEVELS: Level[] = ['easy', 'medium', 'hard'];
@@ -52,18 +52,9 @@ export function createStartScreen(opts: {
     <button id="btn-stats" class="corner" type="button" aria-label="Statistics">${icon('stats')}</button>
     <button id="btn-settings" class="corner" type="button" aria-label="Settings">${icon('settings')}</button>
     <div class="sheet">
+      <img id="start-logo" src="/icon-disc.svg" alt="" width="73" height="73">
       <h1 id="start-title">Terrapin</h1>
-      <div id="start-region-pick">
-        <button id="start-regions" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="start-region-list" aria-label="Region" data-value="${opts.region}">
-          <span class="region-icon" aria-hidden="true"></span><span class="region-name"></span>${icon('region')}
-        </button>
-        <ul id="start-region-list" role="listbox" aria-label="Region" hidden>
-          ${REGION_ORDER.map(
-            (r) =>
-              `<li role="option" tabindex="-1" data-region="${r}" aria-selected="false"><span class="region-icon" aria-hidden="true">${REGION_ICON[r]}</span><span class="region-name"></span></li>`,
-          ).join('')}
-        </ul>
-      </div>
+      <div id="start-region-pick"></div>
       <div id="start-modes" class="choices" role="group" aria-label="Mode">
         <button type="button" data-mode="practice" aria-pressed="${opts.mode === 'practice'}">${icon('practice')}<span>Practice</span></button>
         <button type="button" data-mode="zen" aria-pressed="${opts.mode === 'zen'}">${icon('zen')}<span>Zen</span></button>
@@ -94,10 +85,20 @@ export function createStartScreen(opts: {
   let currentLevel = opts.level;
   let currentZenLevel = opts.zenLevel;
   const hint = el.querySelector<HTMLElement>('#start-hint')!;
-  const regionBtn = el.querySelector<HTMLButtonElement>('#start-regions')!;
-  const regionList = el.querySelector<HTMLElement>('#start-region-list')!;
   const startLabel = el.querySelector<HTMLElement>('#btn-start span')!;
   const noticeEl = el.querySelector<HTMLElement>('#start-notice')!;
+  const regionPicker = createRegionPicker({
+    mount: el.querySelector<HTMLElement>('#start-region-pick')!,
+    listId: 'start-region-list',
+    buttonId: 'start-regions',
+    value: currentRegion,
+    label: (r) => `${REGION_LABEL[r]} (${opts.countFor(r)})`,
+    onChange: (r) => {
+      currentRegion = r;
+      paint();
+      opts.onChooseRegion(currentRegion);
+    },
+  });
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // Text that changes fades in instead of snapping.
@@ -120,15 +121,7 @@ export function createStartScreen(opts: {
       b.setAttribute('aria-pressed', String(b.dataset.level === currentLevel));
     for (const b of el.querySelectorAll<HTMLElement>('button[data-zen-level]'))
       b.setAttribute('aria-pressed', String(b.dataset.zenLevel === currentZenLevel));
-    for (const o of regionList.querySelectorAll<HTMLElement>('[data-region]')) {
-      const r = o.dataset.region as Region;
-      o.querySelector('.region-name')!.textContent = `${REGION_LABEL[r]} (${opts.countFor(r)})`;
-      o.setAttribute('aria-selected', String(r === currentRegion));
-    }
-    regionBtn.dataset.value = currentRegion;
-    regionBtn.querySelector('.region-icon')!.innerHTML = REGION_ICON[currentRegion];
-    regionBtn.querySelector('.region-name')!.textContent =
-      `${REGION_LABEL[currentRegion]} (${opts.countFor(currentRegion)})`;
+    regionPicker.setValue(currentRegion);
     const resume = currentMode === 'zen' && opts.zenSaved(currentRegion, currentZenLevel);
     setText(startLabel, resume ? 'Continue' : 'Start');
     let text: string;
@@ -149,53 +142,6 @@ export function createStartScreen(opts: {
     noticeEl.hidden = true;
     paint();
     opts.onChooseMode(currentMode);
-  });
-  // Region is a custom listbox so each choice can carry its globe.
-  const options = (): HTMLElement[] => [...regionList.querySelectorAll<HTMLElement>('[data-region]')];
-  const closeRegions = (refocus = false): void => {
-    if (regionList.hidden) return;
-    regionList.hidden = true;
-    regionBtn.setAttribute('aria-expanded', 'false');
-    if (refocus) regionBtn.focus();
-  };
-  const openRegions = (): void => {
-    regionList.hidden = false;
-    regionBtn.setAttribute('aria-expanded', 'true');
-    (options().find((o) => o.dataset.region === currentRegion) ?? options()[0]).focus();
-  };
-  const chooseRegion = (r: Region): void => {
-    closeRegions(true);
-    currentRegion = r;
-    paint();
-    opts.onChooseRegion(currentRegion);
-  };
-  regionBtn.addEventListener('click', () => (regionList.hidden ? openRegions() : closeRegions()));
-  regionBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      openRegions();
-    }
-  });
-  regionList.addEventListener('click', (e) => {
-    const o = (e.target as HTMLElement).closest<HTMLElement>('[data-region]');
-    if (o) chooseRegion(o.dataset.region as Region);
-  });
-  regionList.addEventListener('keydown', (e) => {
-    const list = options();
-    const i = list.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'ArrowDown') list[Math.min(list.length - 1, i + 1)].focus();
-    else if (e.key === 'ArrowUp') list[Math.max(0, i - 1)].focus();
-    else if (e.key === 'Home') list[0].focus();
-    else if (e.key === 'End') list[list.length - 1].focus();
-    else if (e.key === 'Enter' || e.key === ' ') chooseRegion(list[i].dataset.region as Region);
-    else if (e.key === 'Escape') closeRegions(true);
-    else if (e.key === 'Tab') closeRegions();
-    else return;
-    e.preventDefault();
-    e.stopPropagation(); // Escape here closes the list, not the screen
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!(e.target as HTMLElement).closest('#start-region-pick')) closeRegions();
   });
   el.querySelector('#start-levels')!.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
@@ -237,30 +183,12 @@ export function createStartScreen(opts: {
   };
 }
 
-async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand('copy');
-  area.remove();
-  if (!ok) throw new Error('copy failed');
-}
-
 export function createEndScreen(opts: {
   onPlayAgain(): void;
   onWatchReplay(): void;
   onMenu(): void;
-  shareUrl(): string;
   shareFile(): File | null;
   prepareShare(): Promise<File | null>;
-  shareText(): string;
   look(): CardLook;
   onLook(look: CardLook): void;
 }): {
@@ -302,7 +230,7 @@ export function createEndScreen(opts: {
   dialog.innerHTML = `
     <div class="share-panel">
       <h2 id="share-title">Share card</h2>
-      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /></div>
+      <div class="share-preview"><img id="share-preview" alt="Preview of the share card" /><span class="share-loading" aria-hidden="true"></span></div>
       <div id="share-theme" class="choices" role="group" aria-label="Card theme">
         <button type="button" data-theme="dark">${icon('dark')}<span>Dark</span></button>
         <button type="button" data-theme="light">${icon('light')}<span>Light</span></button>
@@ -317,6 +245,7 @@ export function createEndScreen(opts: {
     </div>`;
   document.body.append(dialog);
   const preview = dialog.querySelector<HTMLImageElement>('#share-preview')!;
+  const previewBox = dialog.querySelector<HTMLElement>('.share-preview')!;
   const goBtn = dialog.querySelector<HTMLButtonElement>('#btn-share-go')!;
   let previewUrl = '';
   const paintLook = (): void => {
@@ -331,12 +260,16 @@ export function createEndScreen(opts: {
   const refreshPreview = (): void => {
     goBtn.disabled = true;
     preview.classList.add('pending');
+    previewBox.classList.add('pending');
+    previewBox.setAttribute('aria-busy', 'true');
     void opts.prepareShare().then((file) => {
       if (!file || file !== opts.shareFile()) return; // a newer card is on its way
       URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
       preview.classList.remove('pending');
+      previewBox.classList.remove('pending');
+      previewBox.removeAttribute('aria-busy');
       paintLook(); // a failed Cork load has fallen back to Atlas by now
       goBtn.disabled = false;
     });
@@ -378,16 +311,6 @@ export function createEndScreen(opts: {
   replay.addEventListener('click', () => opts.onWatchReplay());
 
   let sharing = false;
-  const fallback = async (url: string): Promise<void> => {
-    const file = opts.shareFile() ?? (await opts.prepareShare().catch(() => null));
-    if (file) downloadBlob(file, 'terrapin.png');
-    try {
-      await copyText(url);
-      shareLabel.textContent = file ? 'Image saved \u00b7 Link copied' : 'Link copied';
-    } catch {
-      shareLabel.textContent = file ? 'Image saved' : 'Share failed';
-    }
-  };
 
   share.addEventListener('click', () => {
     shareLabel.textContent = 'Share';
@@ -398,38 +321,38 @@ export function createEndScreen(opts: {
 
   goBtn.addEventListener('click', () => {
     if (sharing) return;
-    const url = opts.shareUrl();
     const file = opts.shareFile();
-    const canShare = (navigator as Navigator & { canShare?(data: ShareData): boolean }).canShare;
+    if (!file) return; // the button is disabled while the card renders
+    const nav = navigator as Navigator & { canShare?(data: ShareData): boolean };
     let acceptsFiles = false;
     try {
-      acceptsFiles = !!file && !!canShare?.({ files: [file] });
+      // Called on navigator itself: a detached canShare throws "Illegal invocation"
+      // in Safari, which used to send iOS to the download fallback.
+      acceptsFiles = !!nav.canShare?.({ files: [file] });
     } catch {
       acceptsFiles = false; // some browsers throw on file payloads they cannot share
     }
-    if (file && acceptsFiles && typeof navigator.share === 'function') {
-      // navigator.share must run inside the tap (iOS Safari), so the image was built
-      // when the run finished and nothing is rendered or awaited here.
-      sharing = true;
+    sharing = true;
+    if (acceptsFiles && typeof navigator.share === 'function') {
+      // The file was built before the tap: iOS only allows share inside the tap.
       navigator
-        // the link rides in the text: a share sheet may reject url alongside files
-        .share({ files: [file], title: 'Terrapin', text: `${opts.shareText()}\n${url}` })
+        .share({ files: [file] })
         .then(() => {
           shareLabel.textContent = 'Shared';
         })
         .catch((err: unknown) => {
           // a cancelled share sheet is not a failed share
-          if ((err as DOMException | undefined)?.name !== 'AbortError') return fallback(url);
+          if ((err as DOMException | undefined)?.name !== 'AbortError')
+            shareLabel.textContent = 'Share failed';
         })
         .finally(() => {
           sharing = false;
         });
       return;
     }
-    sharing = true;
-    void fallback(url).finally(() => {
-      sharing = false;
-    });
+    downloadBlob(file, 'terrapin.png');
+    shareLabel.textContent = 'Image saved';
+    sharing = false;
   });
 
   return {

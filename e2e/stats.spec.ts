@@ -106,7 +106,9 @@ test('the chart button is top left; statistics opens as its own screen, is axe c
   await expect(page.locator('#stats-started')).toHaveText('0');
   await expect(page.locator('#stats-finished')).toHaveText('0');
   await expect(page.locator('#stats-misses')).toHaveText('0');
-  await expect(page.locator('#stats-trend')).toContainText('No finished runs');
+  await expect(page.locator('#stats-chart')).toContainText('No Easy runs in Europe yet');
+  await expect(page.locator('#stats-chart')).toContainText('Finish a Timed run');
+  await expect(page.locator('#stats-chart svg polyline')).toHaveCount(0);
   await expect(page.locator('#start-screen')).toHaveAttribute('inert', '');
   await expect(screen.getByRole('button', { name: /Back/ })).toBeFocused();
   await noAxeViolations(page);
@@ -206,28 +208,48 @@ test('with data: totals, bests per region and level, a hand-drawn graph with a t
   await noAxeViolations(page);
 
   // Another region and level has its own empty graph.
-  await page.locator('#stats-region').getByRole('button', { name: 'Africa', exact: true }).click();
+  await page.locator('#stats-region .region-btn').click();
+  await page.locator('#stats-region-list [data-region="africa"]').click();
   await page.locator('#stats-level').getByRole('button', { name: 'Hard', exact: true }).click();
-  await expect(page.locator('#stats-trend')).toContainText('No finished runs');
+  await expect(page.locator('#stats-chart')).toContainText('No Hard runs in Africa yet');
   await expect(page.locator('#stats-chart svg polyline')).toHaveCount(0);
   await expect(page.locator('#stats-table tbody tr')).toHaveCount(0);
 
-  await page.locator('#stats-region').getByRole('button', { name: 'Europe', exact: true }).click();
+  await page.locator('#stats-region .region-btn').click();
+  await page.locator('#stats-region-list [data-region="europe"]').click();
   await page.locator('#stats-level').getByRole('button', { name: 'Easy', exact: true }).click();
   await expect(page.locator('#stats-chart svg polyline')).toHaveCount(1);
 
-  // Reset is two deliberate taps: the first only asks, and Cancel keeps everything.
-  await expect(page.locator('#stats-confirm')).toBeHidden();
+  // Reset is two deliberate taps: the first opens a modal, and Cancel keeps
+  // everything and returns focus to the button.
+  const resetDialog = page.locator('#reset-dialog');
+  await expect(resetDialog).toBeHidden();
   await page.locator('#btn-stats-reset').click();
-  await expect(page.locator('#stats-confirm')).toBeVisible();
+  await expect(resetDialog).toBeVisible();
+  await expect(resetDialog).toContainText('Reset statistics?');
+  await expect(page.locator('#btn-stats-cancel')).toBeFocused();
   await expect(page.locator('#stats-started')).toHaveText('18');
+  await noAxeViolations(page);
   await page.locator('#btn-stats-cancel').click();
-  await expect(page.locator('#stats-confirm')).toBeHidden();
+  await expect(resetDialog).toBeHidden();
+  await expect(page.locator('#btn-stats-reset')).toBeFocused();
   await expect(page.locator('#stats-started')).toHaveText('18');
-  await expect(page.locator('#stats-confirm')).toBeHidden();
+
+  // Escape and a backdrop tap cancel too, leaving the statistics untouched.
+  await page.locator('#btn-stats-reset').click();
+  await page.keyboard.press('Escape');
+  await expect(resetDialog).toBeHidden();
+  await expect(page.locator('#btn-stats-reset')).toBeFocused();
+  await expect(page.locator('#stats-started')).toHaveText('18');
+  await page.locator('#btn-stats-reset').click();
+  await page.mouse.click(5, 5);
+  await expect(resetDialog).toBeHidden();
+  await expect(page.locator('#stats-started')).toHaveText('18');
 
   await page.locator('#btn-stats-reset').click();
   await page.locator('#btn-stats-confirm').click();
+  await expect(resetDialog).toBeHidden();
+  await expect(page.locator('#btn-stats-reset')).toBeFocused();
   await expect(page.locator('#stats-started')).toHaveText('0');
   await expect(page.locator('#stats-finished')).toHaveText('0');
   await expect(page.locator('#stats-misses')).toHaveText('0');

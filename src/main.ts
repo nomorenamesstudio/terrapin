@@ -36,7 +36,7 @@ import {
 import type { GlobeStyle, ModeChoice, ThemeChoice, ZenLevel } from './settings';
 import type { ZenSession } from './zen/play';
 import type { Country, Level, View } from './types';
-import { REGION_LABEL, REGION_START } from './regions';
+import { REGION_START } from './regions';
 import type { Region } from './regions';
 import {
   activeCodes,
@@ -311,15 +311,6 @@ async function main(): Promise<void> {
     onPlayAgain: () => restart(),
     onWatchReplay: () => beginPlayback(),
     onMenu: () => leave(),
-    shareUrl: () => {
-      const url = new URL(location.href);
-      url.search = '';
-      url.searchParams.set('seed', seed);
-      url.searchParams.set('level', level);
-      url.searchParams.set('region', region);
-      url.searchParams.set('extras', extrasParam(extras));
-      return url.toString();
-    },
     shareFile: () => shareFile,
     prepareShare: () => sharePending,
     look: () => cardLook,
@@ -327,12 +318,6 @@ async function main(): Promise<void> {
       cardLook = next;
       saveCardLook(next);
       prepareShareCard();
-    },
-    shareText: () => {
-      if (!lastStats) return 'Terrapin';
-      const label =
-        lastStats.level === 'medium' ? 'Medium' : lastStats.level === 'hard' ? 'Hard' : 'Easy';
-      return `Terrapin ${formatTime(lastStats.totalMs)} on ${REGION_LABEL[region]}, ${label}`;
     },
   });
 

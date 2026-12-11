@@ -70,15 +70,15 @@ The playable list is the 193 UN members plus Vatican City, Palestine, Kosovo and
 
 ## Sharing
 
-At the end of a Timed run, **Share** builds a 1080×1350 PNG with your time, region, level, flag count, misses and seed. The card can be **Dark** or **Light**, and use the **Atlas**, **Low-poly** or **Cork** globe; it starts in the style you were playing. The link carries the seed, level, region and World view extras, so someone can open the same run. For World, the card uses a flat atlas so every flag fits.
+At the end of a Timed run, **Share** builds a 1080×1920 (9:16) PNG with your time, region, level, flag count, misses and seed. The card can be **Dark** or **Light**, and use the **Atlas**, **Low-poly** or **Cork** globe; it starts in the style you were playing. For World, the card uses a flat atlas so every flag fits.
 
-If the browser can share files you get the native share sheet; otherwise the image downloads and the link is copied. The game itself uploads nothing.
+If the browser can share files you get the native share sheet, where iOS offers **Save Image** to Photos; otherwise the image downloads. The game itself uploads nothing.
 
 ## Privacy
 
 There is no account, no backend, no analytics and no tracking in the app. The only requests are for the game’s own files from wherever you loaded it, and the only external link is the studio credit, which opens only when you click it.
 
-Everything the game remembers stays in your browser’s local storage on this device: your theme, globe style, mode, region, World view choices, Zen progress, best times and statistics. Clearing site data removes it. Sharing hands the image and link to whichever app you pick; Terrapin does not upload them anywhere.
+Everything the game remembers stays in your browser’s local storage on this device: your theme, globe style, mode, region, World view choices, Zen progress, best times and statistics. Clearing site data removes it. Sharing hands the image to whichever app you pick; Terrapin does not upload it anywhere.
 
 ## Credits and data sources
 

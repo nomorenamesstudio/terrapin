@@ -72,10 +72,9 @@ async function commitOne(page: Page, code: string): Promise<void> {
   await page.keyboard.press('Space');
 }
 
-test('a full 44-flag run: wrong commit +2 s, Enter and Space commit, share copies the link, best survives reload, axe clean', async ({
+test('a full 44-flag run: wrong commit +2 s, Enter and Space commit, share saves the image, best survives reload, axe clean', async ({
   page,
 }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   });
@@ -116,13 +115,13 @@ test('a full 44-flag run: wrong commit +2 s, Enter and Space commit, share copie
   const endAxe = await new AxeBuilder({ page }).analyze();
   expect(endAxe.violations).toEqual([]);
 
-  // Share (secondary): no native sheet in this browser, so the run link is copied
+  // Share (secondary): no native file sheet in this browser, so the PNG downloads
+  const downloadPromise = page.waitForEvent('download');
   await page.locator('#btn-end-share').click();
   await page.locator('#btn-share-go').click();
-  await expect(page.locator('#btn-share-go')).toContainText('Link copied');
-  const shared = await page.evaluate(() => navigator.clipboard.readText());
-  expect(shared).toContain(`seed=${finalState.seed}`);
-  expect(shared).toContain('level=easy');
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('terrapin.png');
+  await expect(page.locator('#btn-share-go')).toHaveText('Image saved');
 
   // The share dialog is modal: close it before using the end screen again.
   await page.locator('#btn-share-close').click();
@@ -329,7 +328,7 @@ test('a seed from the URL seeds the first run and is never parsed as HTML', asyn
   const seed = '<img src=x onerror="window.pwned=1">';
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
   await expect(page.locator('#start-screen')).toBeVisible();
-  expect(await page.locator('#start-screen img').count()).toBe(0);
+  expect(await page.locator('#start-screen img:not(#start-logo)').count()).toBe(0);
   await page.getByRole('button', { name: 'Start' }).click();
   expect(await page.evaluate(() => window.__terrapin.state().seed)).toBe(seed);
   expect(page.url()).not.toContain('seed=');
