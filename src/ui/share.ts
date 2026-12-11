@@ -13,17 +13,32 @@ export const CARD = {
   height: 1920,
   globeHeight: 1350,
 };
-// The World card is a flat atlas, not a globe: every active flag has to fit.
-// The map is a plate carree drawn into this band; the vertical stretch fills the card.
+// The World card is a flat atlas, not a globe: every active flag has to fit. A 2:1
+// world map is a thin strip on a 9:16 card, so it is cut in two 180-degree halves
+// stacked one above the other: Europe, Africa, Asia and Australia on top; the Pacific
+// and the Americas below. The cut runs through the Atlantic (25 W) and the Pacific (155 E).
 export const WORLD_MAP = {
   x: 0,
-  y: 100,
-  width: CARD.width,
-  height: 1150,
-  cloth: 12, // flag cloth height on the flat map
-  pinHeight: 28, // the pin above its tip, so flags never leave the map band
-  gap: 18, // nearest two flag tips may be
+  width: CARD.width, // 180 degrees of longitude
+  height: 600, // from TOP to BOTTOM latitude, slightly squashed
+  top: 78,
+  bottom: -56, // no Antarctica: nothing to plant there
+  cloth: 16, // flag cloth height on the flat map
+  pinHeight: 36, // the pin above its tip, so flags never leave their half
+  gap: 22, // nearest two flag tips may be
 } as const;
+export const WORLD_BANDS = [
+  { west: -25, y: 70 },
+  { west: 155, y: 694 },
+] as const;
+type Band = { x: number; y: number; width: number; height: number };
+export function bandRect(band: 0 | 1): Band {
+  return { x: WORLD_MAP.x, y: WORLD_BANDS[band].y, width: WORLD_MAP.width, height: WORLD_MAP.height };
+}
+/** Which half of the World card a longitude falls in. */
+export function worldBand(lon: number): 0 | 1 {
+  return (((lon - WORLD_BANDS[0].west) % 360) + 360) % 360 < 180 ? 0 : 1;
+}
 export const INSET = {
   max: 4,
   diameter: 168,
@@ -89,11 +104,17 @@ export function worldCardMode(region: Region): 'flat' | 'globe' {
   return region === 'world' ? 'flat' : 'globe';
 }
 
-/** Plate carree into the flat-map band; the texture is stretched by the same amount. */
-export function flatProject(p: LonLat): { x: number; y: number } {
+/**
+ * Plate carree into one half of the World card (its own half unless `band` is given).
+ * Longitudes just past a half's edge land just outside it, so outlines crossing the
+ * cut stay continuous and are clipped, never drawn across the map.
+ */
+export function flatProject(p: LonLat, band: 0 | 1 = worldBand(p[0])): { x: number; y: number } {
+  const dl = ((((p[0] - WORLD_BANDS[band].west + 90) % 360) + 360) % 360) - 90;
+  const lat = Math.max(WORLD_MAP.bottom, Math.min(WORLD_MAP.top, p[1]));
   return {
-    x: WORLD_MAP.x + ((p[0] + 180) / 360) * WORLD_MAP.width,
-    y: WORLD_MAP.y + ((90 - p[1]) / 180) * WORLD_MAP.height,
+    x: WORLD_MAP.x + (dl / 180) * WORLD_MAP.width,
+    y: WORLD_BANDS[band].y + ((WORLD_MAP.top - lat) / (WORLD_MAP.top - WORLD_MAP.bottom)) * WORLD_MAP.height,
   };
 }
 
@@ -104,11 +125,12 @@ export function flatProject(p: LonLat): { x: number; y: number } {
  */
 export function layoutWorldMarks<T extends { x: number; y: number }>(
   marks: T[],
+  area: Band = bandRect(0),
 ): (T & { x: number; y: number })[] {
-  const minX = WORLD_MAP.x + 4;
-  const maxX = WORLD_MAP.x + WORLD_MAP.width - 4;
-  const minY = WORLD_MAP.y + WORLD_MAP.pinHeight;
-  const maxY = WORLD_MAP.y + WORLD_MAP.height - 4;
+  const minX = area.x + 4;
+  const maxX = area.x + area.width - 4;
+  const minY = area.y + WORLD_MAP.pinHeight;
+  const maxY = area.y + area.height - 4;
   const gap = WORLD_MAP.gap;
   const stepX = gap;
   const stepY = gap * 1.55;
@@ -229,12 +251,15 @@ export async function buildCard(opts: {
       look,
     );
     x.drawImage(globeCanvas, 0, 0, CARD.width, CARD.globeHeight);
-    // Fade the globe's lower edge into the flat space band so the image has no hard cut.
-    const fade = x.createLinearGradient(0, CARD.globeHeight - 130, 0, CARD.globeHeight);
-    fade.addColorStop(0, p.clear);
-    fade.addColorStop(1, p.bg);
+    // Fade the globe's lower part into the text band over a long, eased ramp so there
+    // is no visible edge.
+    const FADE = 520;
+    const top = CARD.globeHeight - FADE;
+    const fade = x.createLinearGradient(0, top, 0, CARD.globeHeight);
+    for (const [at, a] of [[0, 0], [0.25, 0.08], [0.5, 0.3], [0.7, 0.6], [0.85, 0.85], [1, 1]] as const)
+      fade.addColorStop(at, withAlpha(p.bg, a));
     x.fillStyle = fade;
-    x.fillRect(0, CARD.globeHeight - 130, CARD.width, 130);
+    x.fillRect(0, top, CARD.width, FADE);
 
     const scale = CLOTH_PX / PIN.clothHeight;
     const placed = await Promise.all(
@@ -266,6 +291,12 @@ export async function buildCard(opts: {
   });
 }
 
+/** A '#rrggbb' colour with the given alpha. */
+function withAlpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
 function drawCardText(x: CanvasRenderingContext2D, opts: CardText, p: Palette): void {
   x.fillStyle = p.text;
   x.textBaseline = 'alphabetic';
@@ -284,10 +315,12 @@ function drawCardText(x: CanvasRenderingContext2D, opts: CardText, p: Palette): 
   const misses = `${opts.misses} ${opts.misses === 1 ? 'miss' : 'misses'}`;
   x.fillText(`\u00b7 ${misses}`, 64 + x.measureText(level).width + 16, 1562);
 
-  x.globalAlpha = 0.6;
+  x.globalAlpha = 0.9;
+  x.font = '800 36px Figtree';
+  x.fillText('terrapin.nomorenames.studio', 64, 1616, CARD.width - 128);
+  x.globalAlpha = 0.55;
   x.font = '500 24px Figtree';
-  x.fillText(`seed ${opts.seed}`, 64, 1608, CARD.width - 128);
-  x.fillText('terrapin.nomorenames.studio', 64, 1660, CARD.width - 128);
+  x.fillText(`seed ${opts.seed}`, 64, 1662, CARD.width - 128);
   x.globalAlpha = 1;
 }
 
@@ -302,51 +335,86 @@ async function drawFlatWorld(
   },
   p: Palette,
 ): Promise<void> {
-  const [ocean, land] = await Promise.all([
+  const [ocean, landTex] = await Promise.all([
     image(new URL('textures/ocean.jpg', document.baseURI).href),
     image(new URL('textures/land.jpg', document.baseURI).href),
   ]);
   const countries = opts.countries ?? [];
-  const shapes = countries.map((c) => {
-    const path = new Path2D();
-    for (const poly of c.polygons)
-      for (const ring of poly) {
-        ring.forEach(([lon, lat], i) => {
-          const p = flatProject([lon, lat]);
-          if (i === 0) path.moveTo(p.x, p.y);
-          else path.lineTo(p.x, p.y);
-        });
-        path.closePath();
-      }
-    return { country: c, path };
-  });
+  const texTop = WORLD_MAP.top - 90; // the textures cover 90 N to 90 S, 180 W to 180 E
+  const degY = WORLD_MAP.height / (WORLD_MAP.top - WORLD_MAP.bottom);
+  const degX = WORLD_MAP.width / 180;
 
-  x.save();
-  x.beginPath();
-  x.rect(WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
-  x.clip();
-  x.drawImage(ocean, WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
-  for (const { country, path } of shapes) {
-    x.save();
-    x.clip(path, 'evenodd');
-    x.drawImage(land, WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
-    if (!country.playable) {
-      x.fillStyle = 'rgba(78, 84, 82, 0.55)';
-      x.fillRect(WORLD_MAP.x, WORLD_MAP.y, WORLD_MAP.width, WORLD_MAP.height);
+  for (const band of [0, 1] as const) {
+    const r = bandRect(band);
+    const land = new Path2D();
+    const grey = new Path2D();
+    for (const c of countries) {
+      const path = c.playable ? land : grey;
+      for (const poly of c.polygons)
+        for (const ring of poly) {
+          // Unwrap the ring so it never jumps 360 degrees inside a half (Canada, Russia),
+          // then add it at -360, 0 and +360 degrees: whichever copy falls in the half shows.
+          let prev = 0;
+          const pts = ring.map((pt, i) => {
+            const q = flatProject(pt, band);
+            if (i > 0) {
+              const span = 360 * degX;
+              while (q.x - prev > span / 2) q.x -= span;
+              while (prev - q.x > span / 2) q.x += span;
+            }
+            prev = q.x;
+            return q;
+          });
+          for (const shift of [-360 * degX, 0, 360 * degX]) {
+            pts.forEach((q, i) => (i === 0 ? path.moveTo(q.x + shift, q.y) : path.lineTo(q.x + shift, q.y)));
+            path.closePath();
+          }
+        }
     }
+    // Where 180 W of the equirectangular textures lands in this half; drawn three times
+    // so the half is covered whichever side of the antimeridian it sits.
+    const x0 = r.x + (((-180 - WORLD_BANDS[band].west) % 360) - 360) * degX;
+    const y0 = r.y + texTop * degY;
+    const paint = (img: HTMLImageElement): void => {
+      for (let k = 0; k < 4; k++) x.drawImage(img, x0 + k * 360 * degX, y0, 360 * degX, 180 * degY);
+    };
+
+    x.save();
+    x.beginPath();
+    x.roundRect(r.x + 24, r.y, r.width - 48, r.height, 28);
+    x.clip();
+    paint(ocean);
+    for (const path of [land, grey]) {
+      x.save();
+      x.clip(path);
+      paint(landTex);
+      if (path === grey) {
+        x.fillStyle = 'rgba(78, 84, 82, 0.55)';
+        x.fillRect(r.x, r.y, r.width, r.height);
+      }
+      x.restore();
+    }
+    x.strokeStyle = 'rgba(92, 69, 41, 0.75)';
+    x.lineWidth = 1;
+    x.stroke(land);
+    x.stroke(grey);
     x.restore();
+
+    x.strokeStyle = p.line;
+    x.lineWidth = 1;
+    x.beginPath();
+    x.roundRect(r.x + 24.5, r.y + 0.5, r.width - 49, r.height - 1, 28);
+    x.stroke();
   }
-  x.strokeStyle = 'rgba(92, 69, 41, 0.75)';
-  x.lineWidth = 0.8;
-  for (const { path } of shapes) x.stroke(path);
-  x.restore();
 
-  x.strokeStyle = p.line;
-  x.lineWidth = 1;
-  x.strokeRect(WORLD_MAP.x + 0.5, WORLD_MAP.y + 0.5, WORLD_MAP.width - 1, WORLD_MAP.height - 1);
-
-  const projected = opts.marks.map((mark) => ({ ...mark, ...flatProject(mark.at) }));
-  const placed = layoutWorldMarks(projected);
+  const placed = ([0, 1] as const).flatMap((band) =>
+    layoutWorldMarks(
+      opts.marks
+        .filter((mark) => worldBand(mark.at[0]) === band)
+        .map((mark) => ({ ...mark, ...flatProject(mark.at) })),
+      { ...bandRect(band), x: bandRect(band).x + 24, width: bandRect(band).width - 48 },
+    ),
+  );
   const scale = WORLD_MAP.cloth / PIN.clothHeight;
   const h = PIN.height * scale;
   const pins = await Promise.all(
