@@ -32,7 +32,7 @@ const CLOTH_LEFT = TIP_X - 2.15; // the cloth wraps the whole stick at the hoist
 const CLOTH_TOP = 4;
 
 // Planted pin cloth height at a given zoom: readable up close, small when surveying.
-const clothPx = (zoom: number): number => Math.max(10, Math.min(64, 2.8 / zoom));
+const clothPx = (zoom: number): number => Math.max(16, Math.min(80, 4.2 / zoom));
 
 const rasterCache = new Map<string, Promise<HTMLCanvasElement>>();
 const pinCache = new Map<string, Promise<string>>();
@@ -395,7 +395,7 @@ export function createPins(
         const ray = n.map((c, i) => c - cam[i]);
         const len = Math.hypot(...ray);
         const cos = Math.abs(n[0] * ray[0] + n[1] * ray[1] + n[2] * ray[2]) / len;
-        const reach = Math.max(0.3, Math.sqrt(Math.max(0, 1 - cos * cos)));
+        const reach = Math.max(0.5, Math.sqrt(Math.max(0, 1 - cos * cos)));
         const lean = Math.atan2(pt.x - centre.x, centre.y - pt.y);
         // translate so the tip pixel (3, 120) lands on the projected point; rotate and
         // shorten about that tip (the CSS transform-origin)
