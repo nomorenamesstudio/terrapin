@@ -10,13 +10,14 @@ import {
   type ThemeChoice,
 } from '../settings';
 import { EXTRA_CODES, EXTRA_LABEL, type CrimeaChoice, type ExtraCode } from '../worldview';
+import { countryName, t } from '../i18n';
 import { createCredit } from './credit';
 import { icon } from './icons';
 
 const THEME_LABEL: Record<ThemeChoice, string> = {
-  system: 'System',
-  light: 'Light',
-  dark: 'Dark',
+  system: t('theme.system'),
+  light: t('theme.light'),
+  dark: t('theme.dark'),
 };
 const THEME_ICON: Record<ThemeChoice, 'system' | 'light' | 'dark'> = {
   system: 'system',
@@ -24,9 +25,9 @@ const THEME_ICON: Record<ThemeChoice, 'system' | 'light' | 'dark'> = {
   dark: 'dark',
 };
 const STYLE_LABEL: Record<GlobeStyle, string> = {
-  atlas: 'Atlas',
-  lowpoly: 'Low-poly',
-  cork: 'Cork',
+  atlas: t('style.atlas'),
+  lowpoly: t('style.lowpoly'),
+  cork: t('style.cork'),
 };
 const STYLE_ICON: Record<GlobeStyle, 'atlas' | 'lowpoly' | 'cork'> = {
   atlas: 'atlas',
@@ -34,16 +35,16 @@ const STYLE_ICON: Record<GlobeStyle, 'atlas' | 'lowpoly' | 'cork'> = {
   cork: 'cork',
 };
 const STYLE_HINT: Record<GlobeStyle, string> = {
-  atlas: 'Painted terrain, borders and coastlines.',
-  lowpoly: 'Flat faceted colours with soft light, like the loader.',
-  cork: 'Carved cork relief and a painterly fill, like Zen.',
+  atlas: t('settings.styleHint.atlas'),
+  lowpoly: t('settings.styleHint.lowpoly'),
+  cork: t('settings.styleHint.cork'),
 };
 
 const RETICLE_LABEL: Record<ReticleChoice, string> = {
-  dot: 'Dot',
-  laser: 'Laser',
-  crosshair: 'Crosshair',
-  shadow: 'Shadow',
+  dot: t('reticle.dot'),
+  laser: t('reticle.laser'),
+  crosshair: t('reticle.crosshair'),
+  shadow: t('reticle.shadow'),
 };
 
 export function createSettingsScreen(opts: {
@@ -67,21 +68,21 @@ export function createSettingsScreen(opts: {
   el.innerHTML = `
     <div class="settings-sheet">
       <header class="settings-head">
-        <button id="btn-settings-back" class="back" type="button" aria-label="Back to start">${icon('back')}<span>Back</span></button>
-        <h1 id="settings-title">Settings</h1>
+        <button id="btn-settings-back" class="back" type="button" aria-label="${t('aria.backToStart')}">${icon('back')}<span>${t('common.back')}</span></button>
+        <h1 id="settings-title">${t('settings.title')}</h1>
       </header>
       <section class="settings-group" aria-labelledby="settings-theme-label">
-        <h2 id="settings-theme-label">Theme</h2>
+        <h2 id="settings-theme-label">${t('settings.theme')}</h2>
         <div id="settings-theme" class="choices" role="group" aria-labelledby="settings-theme-label">
           ${THEME_CHOICES.map(
             (theme) =>
               `<button type="button" data-theme="${theme}">${icon(THEME_ICON[theme])}<span>${THEME_LABEL[theme]}</span></button>`,
           ).join('')}
         </div>
-        <p class="settings-hint">System follows your device's light or dark setting.</p>
+        <p class="settings-hint">${t('settings.themeHint')}</p>
       </section>
       <section class="settings-group" aria-labelledby="settings-style-label">
-        <h2 id="settings-style-label">Globe style</h2>
+        <h2 id="settings-style-label">${t('settings.globeStyle')}</h2>
         <div id="settings-style" class="choices" role="group" aria-labelledby="settings-style-label">
           ${GLOBE_STYLES.map(
             (style) =>
@@ -91,52 +92,52 @@ export function createSettingsScreen(opts: {
         <p id="settings-style-hint" class="settings-hint"></p>
       </section>
       <section class="settings-group" aria-labelledby="settings-aim-label">
-        <h2 id="settings-aim-label">Aim</h2>
+        <h2 id="settings-aim-label">${t('settings.aim')}</h2>
         <div id="settings-aim" class="choices" role="group" aria-labelledby="settings-aim-label">
           ${RETICLES.map((r) => `<button type="button" data-reticle="${r}"><span class="aim-sample" data-r="${r}" aria-hidden="true"><i></i></span><span>${RETICLE_LABEL[r]}</span></button>`).join('')}
         </div>
-        <p class="settings-hint">What marks the spot under the flag.</p>
+        <p class="settings-hint">${t('settings.aimHint')}</p>
       </section>
       <section class="settings-group" aria-labelledby="settings-world-label">
-        <h2 id="settings-world-label">World view</h2>
-        <p>Terrapin is a game about maps, not about politics. Borders are contested in many places, and nothing here is meant to take a side or to offend anyone. These are simply the choices that make the game playable, and World view lets you set it up your own way.</p>
-        <h3 id="settings-sovereign-label">Sovereign areas</h3>
-        <p class="settings-hint">All four are on by default. A place you switch off has no flag of its own and counts as part of another country: Vatican City as Italy, Palestine as Israel, Kosovo as Serbia, Taiwan as China.</p>
+        <h2 id="settings-world-label">${t('settings.worldView')}</h2>
+        <p>${t('settings.worldP')}</p>
+        <h3 id="settings-sovereign-label">${t('settings.sovereign')}</h3>
+        <p class="settings-hint">${t('settings.sovereignHint')}</p>
         <div id="settings-extras" class="check-list" role="group" aria-labelledby="settings-sovereign-label">
           ${EXTRA_CODES.map(
             (code) =>
-              `<label><input type="checkbox" value="${code}" /><img class="opt-flag" src="flags/${code.toLowerCase()}.svg" alt="" width="24" height="18" /><span>${EXTRA_LABEL[code]}</span></label>`,
+              `<label><input type="checkbox" value="${code}" /><img class="opt-flag" src="flags/${code.toLowerCase()}.svg" alt="" width="24" height="18" /><span data-country-label>${countryName(code, EXTRA_LABEL[code])}</span></label>`,
           ).join('')}
         </div>
-        <h3 id="settings-crimea-label">Crimea</h3>
+        <h3 id="settings-crimea-label">${t('settings.crimea')}</h3>
         <div id="settings-crimea" class="check-list" role="radiogroup" aria-labelledby="settings-crimea-label">
-          <label><input type="radio" name="crimea" value="ukraine" /><img class="opt-flag" src="flags/ua.svg" alt="" width="24" height="18" /><span>Ukraine</span></label>
-          <label><input type="radio" name="crimea" value="russia" /><img class="opt-flag" src="flags/ru.svg" alt="" width="24" height="18" /><span>Russia</span></label>
+          <label><input type="radio" name="crimea" value="ukraine" /><img class="opt-flag" src="flags/ua.svg" alt="" width="24" height="18" /><span data-country-label>${countryName('UA', 'Ukraine')}</span></label>
+          <label><input type="radio" name="crimea" value="russia" /><img class="opt-flag" src="flags/ru.svg" alt="" width="24" height="18" /><span data-country-label>${countryName('RU', 'Russia')}</span></label>
         </div>
-        <h3>How the disputed places are drawn</h3>
+        <h3>${t('settings.disputed')}</h3>
         <ul class="exceptions">
-          <li>Crimea is drawn as Ukraine, or as Russia when you choose it above.</li>
-          <li>The Golan Heights are drawn as Syria; East Jerusalem as Palestine and West Jerusalem as Israel.</li>
-          <li>Cyprus is drawn as the whole island; northern Cyprus is not separate.</li>
-          <li>Western Sahara is drawn as its own territory, not as part of Morocco.</li>
-          <li>Somaliland is drawn as part of Somalia.</li>
-          <li>Kashmir is left as Natural Earth draws it.</li>
+          <li>${t('settings.exception.crimea')}</li>
+          <li>${t('settings.exception.golan')}</li>
+          <li>${t('settings.exception.cyprus')}</li>
+          <li>${t('settings.exception.sahara')}</li>
+          <li>${t('settings.exception.somaliland')}</li>
+          <li>${t('settings.exception.kashmir')}</li>
         </ul>
       </section>
       <section class="settings-group" aria-labelledby="settings-map-label">
-        <h2 id="settings-map-label">About the map</h2>
-        <p>Atlas paints the globe with satellite terrain, Low-poly follows the loader, and Cork uses the same carved NOAA relief as Zen.</p>
+        <h2 id="settings-map-label">${t('settings.aboutMap')}</h2>
+        <p>${t('settings.aboutMapP')}</p>
         <ul class="sources">
-          <li><strong>Natural Earth 5.1.2</strong> for country shapes, borders and coastlines.</li>
-          <li><strong>NOAA ETOPO 2022</strong> (public domain) for the Zen and Cork relief and bathymetry, exaggerated so mountains read.</li>
-          <li><strong>NASA Blue Marble</strong> (public domain) for the painted terrain and ocean, and the painterly coat the Zen and Cork globes reveal.</li>
+          <li><strong>${t('settings.source.naturalEarth.name')}</strong> ${t('settings.source.naturalEarth.desc')}</li>
+          <li><strong>${t('settings.source.noaa.name')}</strong> ${t('settings.source.noaa.desc')}</li>
+          <li><strong>${t('settings.source.nasa.name')}</strong> ${t('settings.source.nasa.desc')}</li>
         </ul>
       </section>
       <section class="settings-group" aria-labelledby="settings-credits-label">
-        <h2 id="settings-credits-label">Credits</h2>
+        <h2 id="settings-credits-label">${t('settings.credits')}</h2>
         <ul class="sources">
-          <li><strong>flag-icons</strong> for the flags, <strong>Phosphor</strong> for the icons.</li>
-          <li><strong>Fraunces</strong> and <strong>Figtree</strong> for the type, served by the app.</li>
+          <li><strong>${t('settings.credit.flags')}</strong> ${t('settings.credit.flagsDesc')} <strong>${t('settings.credit.icons')}</strong> ${t('settings.credit.iconsDesc')}</li>
+          <li><strong>${t('settings.credit.fonts1')}</strong> ${t('settings.credit.and')} <strong>${t('settings.credit.fonts2')}</strong> ${t('settings.credit.fontsDesc')}</li>
         </ul>
       </section>
     </div>`;

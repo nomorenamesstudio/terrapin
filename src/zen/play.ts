@@ -3,6 +3,7 @@
 import { activeCodes, hostOf, mergedWith } from '../worldview';
 import type { CrimeaChoice, ExtraCode } from '../worldview';
 import { countryAt, regionWorld } from '../data/hitTest';
+import { countryName, t } from '../i18n';
 import { attachControls } from '../globe/controls';
 import { createPins } from '../globe/pins';
 import { setupStep, showTimings } from '../globe/progress';
@@ -49,14 +50,16 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
   const { data, geometry, region, level, extras, crimea } = opts;
   const codes = activeCodes(region, extras);
   const active = regionWorld(data, new Set(codes), true, crimea);
-  const names = new Map(data.countries.map((country) => [country.code, country.name]));
+  const names = new Map(
+    data.countries.map((country) => [country.code, countryName(country.code, country.name)]),
+  );
 
   const root = document.createElement('div');
   root.id = 'zen-root';
   root.tabIndex = 0;
   root.setAttribute('role', 'main');
-  root.setAttribute('aria-label', 'Zen');
-  root.innerHTML = '<canvas id="zen-globe" aria-hidden="true"></canvas><div id="zen-dot" aria-hidden="true"></div><p class="sr-only">Arrow keys move the globe, plus and minus zoom, and Space or Enter places the flag.</p>';
+  root.setAttribute('aria-label', t('zen.label'));
+  root.innerHTML = `<canvas id="zen-globe" aria-hidden="true"></canvas><div id="zen-dot" aria-hidden="true"></div><p class="sr-only">${t('zen.instructions')}</p>`;
   document.body.append(root);
   const canvas = root.querySelector<HTMLCanvasElement>('#zen-globe')!;
 
@@ -149,7 +152,13 @@ export async function createZenSession(opts: ZenSessionOptions): Promise<ZenSess
         }
       } else {
         pins.lift();
-        ui?.flash(hit ? `That's ${names.get(hostOf(hit.code, extras)) ?? hit.name}` : "That's the sea");
+        ui?.flash(
+          hit
+            ? t('zen.thatIs', {
+                name: names.get(hostOf(hit.code, extras)) ?? countryName(hit.code, hit.name),
+              })
+            : t('zen.thatIsSea'),
+        );
       }
       requestRender();
     };

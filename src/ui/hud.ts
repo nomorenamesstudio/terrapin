@@ -2,6 +2,7 @@
 // a round Back button top left and a round Restart button bottom left. The country
 // name is drawn by the pin layer above the planted flags; this whole HUD shares
 // that top layer.
+import { t } from '../i18n';
 import { icon } from './icons';
 
 export function createHud(handlers: {
@@ -28,16 +29,16 @@ export function createHud(handlers: {
   hud.id = 'hud';
   hud.hidden = true;
   hud.innerHTML = `
-    <button id="btn-back" type="button" aria-label="Back to menu">${icon('back')}</button>
-    <button id="btn-hints" type="button" aria-pressed="true" hidden>${icon('hint')}<span>Hints</span></button>
+    <button id="btn-back" type="button" aria-label="${t('aria.backToMenu')}">${icon('back')}</button>
+    <button id="btn-hints" type="button" aria-pressed="true" hidden>${icon('hint')}<span>${t('hud.hints')}</span></button>
     <div id="hud-top">
       <div id="hud-timer">0:00.0</div>
       <div id="hud-count"></div>
     </div>
     <div id="hud-buttons">
-      <button id="btn-restart" type="button" aria-label="Restart">${icon('again')}</button>
+      <button id="btn-restart" type="button" aria-label="${t('aria.restart')}">${icon('again')}</button>
     </div>
-    <button id="btn-stop" type="button" aria-label="Stop replay" hidden>${icon('stop')}<span>Stop</span></button>
+    <button id="btn-stop" type="button" aria-label="${t('aria.stopReplay')}" hidden>${icon('stop')}<span>${t('hud.stop')}</span></button>
     <div id="status" role="status" aria-live="polite"></div>
     <div id="countdown" role="status" aria-live="assertive"></div>`;
   app.append(hud);
@@ -76,10 +77,10 @@ export function createHud(handlers: {
   leave.setAttribute('aria-describedby', 'leave-hint');
   leave.innerHTML = `
     <div class="leave-panel">
-      <h2 id="leave-title">Leave this run?</h2>
-      <p id="leave-hint">Your time won't be saved.</p>
-      <button id="btn-leave-keep" class="go" type="button">Keep playing</button>
-      <button id="btn-leave" class="quiet danger" type="button">Leave</button>
+      <h2 id="leave-title">${t('hud.leaveTitle')}</h2>
+      <p id="leave-hint">${t('hud.leaveHint')}</p>
+      <button id="btn-leave-keep" class="go" type="button">${t('hud.keepPlaying')}</button>
+      <button id="btn-leave" class="quiet danger" type="button">${t('hud.leave')}</button>
     </div>`;
   document.body.append(leave);
   const keep = leave.querySelector<HTMLButtonElement>('#btn-leave-keep')!;
@@ -120,6 +121,8 @@ export function createHud(handlers: {
     },
     setPractice(on: boolean, hints = true): void {
       hud.classList.toggle('practice', on);
+      if (on) timer.dataset.practice = t('hud.practiceLabel');
+      else delete timer.dataset.practice;
       hintsBtn.hidden = !on;
       hintsBtn.setAttribute('aria-pressed', String(hints));
     },

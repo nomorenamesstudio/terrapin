@@ -1,6 +1,7 @@
 // Practice mode: country names written on the globe. One DOM label per playable country,
 // moved with the camera. A label shows only when its country is big enough on screen to
 // hold the name, and never over a bigger country's label.
+import { countryName } from '../i18n';
 import type { Country, LonLat } from '../types';
 
 type LabelGlobe = { project(p: LonLat): { x: number; y: number; visible: boolean } };
@@ -40,10 +41,11 @@ export function createLabels(globe: LabelGlobe, root = document.querySelector<HT
       items = (countries ?? []).map((c) => {
         const el = document.createElement('div');
         el.className = 'country-label';
-        el.textContent = c.name;
+        const label = countryName(c.code, c.name);
+        el.textContent = label;
         el.style.display = 'none';
         layer.append(el);
-        return { el, ...labelAnchor(c), w: c.name.length * 6.6 };
+        return { el, ...labelAnchor(c), w: label.length * 6.6 };
       });
     },
     update(): void {

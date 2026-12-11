@@ -1,5 +1,6 @@
 // Region is a custom listbox so each choice can carry its globe. Shared by the
 // start menu and the statistics chart so both look and behave the same.
+import { t } from '../i18n';
 import { REGION_ORDER } from '../regions';
 import type { Region } from '../regions';
 import { icon } from './icons';
@@ -16,10 +17,10 @@ export function createRegionPicker(opts: {
   const mount = opts.mount;
   mount.classList.add('region-pick');
   mount.innerHTML = `
-    <button class="region-btn"${opts.buttonId ? ` id="${opts.buttonId}"` : ''} type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="${opts.listId}" aria-label="Region">
+    <button class="region-btn"${opts.buttonId ? ` id="${opts.buttonId}"` : ''} type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="${opts.listId}" aria-label="${t('aria.region')}">
       <span class="region-icon" aria-hidden="true"></span><span class="region-name"></span>${icon('region')}
     </button>
-    <ul id="${opts.listId}" class="region-list" role="listbox" aria-label="Region" hidden>
+    <ul id="${opts.listId}" class="region-list" role="listbox" aria-label="${t('aria.region')}" hidden>
       ${REGION_ORDER.map(
         (r) =>
           `<li role="option" tabindex="-1" data-region="${r}" aria-selected="false"><span class="region-icon" aria-hidden="true">${REGION_ICON[r]}</span><span class="region-name"></span></li>`,

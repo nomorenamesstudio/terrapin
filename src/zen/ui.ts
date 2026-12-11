@@ -2,6 +2,7 @@
 // Start over and a calm end sheet over the painted globe. Loaded with Zen only.
 import speakerHigh from '@phosphor-icons/core/assets/bold/speaker-high-bold.svg?raw';
 import speakerSlash from '@phosphor-icons/core/assets/bold/speaker-slash-bold.svg?raw';
+import { plural, t } from '../i18n';
 import { icon } from '../ui/icons';
 
 export type ZenUi = {
@@ -27,10 +28,10 @@ export function createZenUi(
   const hud = document.createElement('div');
   hud.id = 'zen-hud';
   hud.innerHTML = `
-    <button id="zen-back" class="zen-round" type="button" aria-label="Back to menu">${icon('back')}</button>
+    <button id="zen-back" class="zen-round" type="button" aria-label="${t('aria.backToMenu')}">${icon('back')}</button>
     <div id="zen-top"><div id="zen-count" role="status" aria-live="polite"></div></div>
-    <button id="zen-mute" class="zen-round" type="button" aria-label="Mute sound" aria-pressed="false"></button>
-    <button id="zen-restart" class="zen-pill" type="button">Start over</button>
+    <button id="zen-mute" class="zen-round" type="button" aria-label="${t('zen.mute')}" aria-pressed="false"></button>
+    <button id="zen-restart" class="zen-pill" type="button">${t('zen.startOver')}</button>
     <div id="zen-status" role="status" aria-live="polite"></div>`;
   root.append(hud);
 
@@ -39,10 +40,10 @@ export function createZenUi(
   end.setAttribute('aria-labelledby', 'zen-end-title');
   end.innerHTML = `
     <div class="zen-end-sheet">
-      <h2 id="zen-end-title">Your globe is painted</h2>
+      <h2 id="zen-end-title">${t('zen.endTitle')}</h2>
       <p id="zen-end-summary"></p>
-      <button id="zen-end-menu" class="go" type="button">${icon('back')}<span>Back to menu</span></button>
-      <button id="zen-end-restart" class="quiet" type="button">Start over</button>
+      <button id="zen-end-menu" class="go" type="button">${icon('back')}<span>${t('end.backToMenu')}</span></button>
+      <button id="zen-end-restart" class="quiet" type="button">${t('zen.startOver')}</button>
     </div>`;
   root.append(end);
 
@@ -52,10 +53,10 @@ export function createZenUi(
   reset.setAttribute('aria-describedby', 'zen-reset-hint');
   reset.innerHTML = `
     <div class="zen-reset-panel">
-      <h2 id="zen-reset-title">Start over?</h2>
-      <p id="zen-reset-hint">This clears the paint and pins for this region, level and World view.</p>
-      <button id="zen-reset-keep" class="go" type="button">Keep painting</button>
-      <button id="zen-reset-confirm" class="quiet danger" type="button">Start over</button>
+      <h2 id="zen-reset-title">${t('zen.resetTitle')}</h2>
+      <p id="zen-reset-hint">${t('zen.resetHint')}</p>
+      <button id="zen-reset-keep" class="go" type="button">${t('zen.keepPainting')}</button>
+      <button id="zen-reset-confirm" class="quiet danger" type="button">${t('zen.startOver')}</button>
     </div>`;
   root.append(reset);
 
@@ -112,11 +113,11 @@ export function createZenUi(
     },
     setMuted(muted) {
       mute.setAttribute('aria-pressed', String(muted));
-      mute.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+      mute.setAttribute('aria-label', t(muted ? 'zen.unmute' : 'zen.mute'));
       mute.innerHTML = speaker(muted ? speakerSlash : speakerHigh);
     },
     showEnd(total) {
-      summary.textContent = `${total} ${total === 1 ? 'flag' : 'flags'} placed`;
+      summary.textContent = plural('zen.flagsPlaced', total);
       hud.hidden = true; // the end sheet is the only UI over the painted globe
       if (!end.open) end.showModal();
       endMenu.focus();

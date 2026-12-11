@@ -2,6 +2,7 @@
 // and checked without running code. Exactly the 193 UN members plus Vatican City,
 // Palestine, Kosovo and Taiwan. Region lists may overlap (Russia is in Europe and in
 // Asia & Oceania); World is the full playable list.
+import { t } from './i18n';
 import type { View } from './types';
 
 export type Region = 'europe' | 'africa' | 'americas' | 'asia' | 'world';
@@ -11,11 +12,11 @@ export const DEFAULT_REGION: Region = 'europe';
 export const REGION_ORDER: readonly Region[] = ['europe', 'africa', 'americas', 'asia', 'world'];
 
 export const REGION_LABEL: Record<Region, string> = {
-  europe: 'Europe',
-  africa: 'Africa',
-  americas: 'Americas',
-  asia: 'Asia & Oceania',
-  world: 'World',
+  europe: t('region.europe'),
+  africa: t('region.africa'),
+  americas: t('region.americas'),
+  asia: t('region.asia'),
+  world: t('region.world'),
 };
 
 export const REGION_CODES: Record<Region, readonly string[]> = {
