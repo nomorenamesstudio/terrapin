@@ -14,6 +14,7 @@ import {
   renderCloth,
   woodHalfWidth,
 } from './pinart';
+import { lonLatToVec } from './mesh';
 
 type PinGlobe = {
   getView(): View;
@@ -381,10 +382,24 @@ export function createPins(
           b.y += uy * push;
         }
       }
+      // Planted picks stick straight out of the surface: every normal passes through the
+      // globe centre (the screen centre), so a pick leans away from it and foreshortens
+      // by the sine of its angle to the view ray. The floor keeps a head-on pick visible.
+      const view = globe.getView();
+      const centre = globe.project([view.lon, view.lat]);
+      const cam = lonLatToVec([view.lon, view.lat]).map((c) => c * (1 + view.zoom));
       for (const pt of pts) {
         pt.p.el.style.display = pt.visible ? '' : 'none';
-        // translate so the tip pixel (3, 120) lands on the projected point
-        pt.p.el.style.transform = `translate(${pt.x - TIP_X}px, ${pt.y - PIN_H}px) scale(var(--pin-scale, 1))`;
+        if (!pt.visible) continue;
+        const n = lonLatToVec(pt.p.at);
+        const ray = n.map((c, i) => c - cam[i]);
+        const len = Math.hypot(...ray);
+        const cos = Math.abs(n[0] * ray[0] + n[1] * ray[1] + n[2] * ray[2]) / len;
+        const reach = Math.max(0.3, Math.sqrt(Math.max(0, 1 - cos * cos)));
+        const lean = Math.atan2(pt.x - centre.x, centre.y - pt.y);
+        // translate so the tip pixel (3, 120) lands on the projected point; rotate and
+        // shorten about that tip (the CSS transform-origin)
+        pt.p.el.style.transform = `translate(${pt.x - TIP_X}px, ${pt.y - PIN_H}px) rotate(${lean}rad) scale(var(--pin-scale, 1), calc(var(--pin-scale, 1) * ${reach}))`;
       }
     },
   };
