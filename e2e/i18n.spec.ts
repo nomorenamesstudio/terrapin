@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 // that never reached t() shows up as bare English. Brand, studio credit, version,
 // numbers and country labels are deliberately not translated.
 
-const IGNORE = '.credit, #start-title, .country-label, #flag-name, [data-country-label], .sr-only';
+const IGNORE =
+  '.credit, #start-title, .country-label, #flag-name, [data-country-label], [data-native-language], .sr-only';
 
 async function visibleTextAudit(page: Page): Promise<{ wrapped: number; unwrapped: string[] }> {
   return page.evaluate((ignore) => {
@@ -74,4 +75,33 @@ test('the pseudo-locale wraps every visible string in start, settings, stats, HU
   await page.locator('#btn-debug-end').click();
   await expect(page.locator('#end-screen')).toBeVisible();
   await expectAllWrapped(page, 'end screen');
+});
+
+test('switching language in Settings to Deutsch translates the start screen and survives reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('#loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(page.locator('#btn-start')).toHaveText('Start');
+
+  await page.locator('#btn-settings').click();
+  await page.locator('#settings-screen').getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.locator('#loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.locator('#btn-start')).toHaveText('Los');
+  await expect(page.locator('#start-modes [data-mode="speedrun"]')).toContainText('Zeit');
+
+  await page.reload();
+  await expect(page.locator('#loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(page.locator('#btn-start')).toHaveText('Los');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  expect(await page.evaluate(() => localStorage.getItem('terrapin.lang'))).toBe('de');
+
+  await page.locator('#btn-settings').click();
+  await expect(
+    page.locator('#settings-screen').getByRole('button', { name: 'Deutsch' }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });

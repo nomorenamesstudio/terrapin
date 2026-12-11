@@ -1,34 +1,102 @@
-// A tiny in-house i18n layer. No dependencies: production stays English, a dev/test
-// build can force a locale with ?lang=xx so missing copy is easy to spot, and another
-// language is added by dropping a Partial<typeof en> dictionary into LOCALES.
-import { en, type Dictionary, type EnDict, type MessageKey, type PluralKey } from './en';
+// A tiny in-house i18n layer. No dependencies: production follows `terrapin.lang`
+// (Auto by default), a dev/test build can force a locale with ?lang=xx so missing copy
+// is easy to spot, and another language is added by dropping a Dictionary into LOCALES.
+import { de } from './de';
+import { en, type Dictionary, type EnDict, type MessageKey, type PluralForms, type PluralKey } from './en';
+import { es } from './es';
+import { fr } from './fr';
+import { hu } from './hu';
 
 export type { Dictionary, MessageKey, PluralKey };
+
+export type Lang = 'en' | 'de' | 'es' | 'hu' | 'fr';
+export type LangChoice = 'auto' | Lang;
+
+const SUPPORTED: readonly Lang[] = ['en', 'de', 'es', 'hu', 'fr'];
+export const LANG_CHOICES: readonly LangChoice[] = ['auto', ...SUPPORTED];
+export const LANGUAGE_NAMES: Record<Lang, string> = {
+  en: 'English',
+  de: 'Deutsch',
+  es: 'Español',
+  hu: 'Magyar',
+  fr: 'Français',
+};
+export const LANG_KEY = 'terrapin.lang';
 
 // Read through an optional object so a non-Vite runner (Playwright's TS loader) that
 // has no import.meta.env cannot crash while importing regions or the game modules.
 const env: { DEV?: boolean; MODE?: string } | undefined = import.meta.env;
 const isDevBuild = env?.DEV === true || env?.MODE === 'test';
 
-function resolveLocale(): string {
-  if (!isDevBuild || typeof location === 'undefined') return 'en';
-  const lang = new URLSearchParams(location.search).get('lang');
-  return lang !== null && /^[a-z]{2}(-[A-Za-z]{2,})?$/.test(lang) ? lang : 'en';
+const isLang = (value: unknown): value is Lang =>
+  SUPPORTED.includes(value as Lang);
+
+export function parseLangChoice(value: unknown): LangChoice {
+  return value === 'auto' || isLang(value) ? value : 'auto';
 }
 
-/** The page locale. Production is always English; dev/test may force one. */
+function read(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function loadLangChoice(): LangChoice {
+  return parseLangChoice(read(LANG_KEY));
+}
+
+export function saveLangChoice(choice: LangChoice): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LANG_KEY, choice);
+  } catch {
+    // a blocked store simply keeps the current language for this visit
+  }
+}
+
+/** The language Auto resolves to: the first navigator language we ship, else English. */
+export function autoLanguage(): Lang {
+  if (typeof navigator === 'undefined') return 'en';
+  const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const tag of tags) {
+    const primary = String(tag).toLowerCase().split('-')[0];
+    if (isLang(primary)) return primary;
+  }
+  return 'en';
+}
+
+export function languageForChoice(choice: LangChoice): Lang {
+  return choice === 'auto' ? autoLanguage() : choice;
+}
+
+function resolveLocale(): string {
+  if (isDevBuild && typeof location !== 'undefined') {
+    const lang = new URLSearchParams(location.search).get('lang');
+    if (lang !== null) {
+      const primary = lang.toLowerCase().split('-')[0];
+      if (primary === 'xx') return 'xx';
+      return isLang(primary) ? primary : 'en';
+    }
+  }
+  return languageForChoice(loadLangChoice());
+}
+
+/** The page locale. Production follows terrapin.lang (default Auto); dev/test can force one. */
 export const locale = resolveLocale();
+
+/** The concrete language the page is showing (the pseudo-locale is English data). */
+export const resolvedLanguage: Lang = locale === 'xx' ? 'en' : (locale as Lang);
 
 /** The pseudo-locale wraps every t() string, so unextracted copy stands out. */
 export const pseudo = isDevBuild && locale === 'xx';
 
-const LOCALES: Record<string, Dictionary> = { en };
+const LOCALES: Record<string, Dictionary> = { en, de, es, hu, fr };
 
 if (typeof document !== 'undefined') document.documentElement.lang = locale;
 
-function message(key: keyof EnDict): string | { one: string; other: string } {
-  const value = (LOCALES[locale]?.[key] ?? en[key]) as string | { one: string; other: string };
-  return value;
+function message(key: keyof EnDict): string | PluralForms {
+  return (LOCALES[locale]?.[key] ?? en[key]) as string | PluralForms;
 }
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
@@ -81,31 +149,6 @@ export function fmtDate(value: Date | number): string {
   return new Intl.DateTimeFormat(locale).format(value);
 }
 
-// Codes Intl.DisplayNames cannot take, or that need the game's own name. English uses
-// the world.json / EXTRA_LABEL name through `fallback`, so its output never changes.
-const X_NAMES: Record<string, string> = {
-  'X-USG': 'US Naval Base Guantanamo Bay',
-  'X-BRI': 'Brazilian Island',
-  'X-KAS': 'Siachen Glacier',
-  'X-KAB': 'Baikonur Cosmodrome',
-  'X-SPI': 'Southern Patagonian Ice Field',
-  'X-BRT': 'Bir Tawil',
-  'X-IOA': 'Indian Ocean Territories',
-  'X-CSI': 'Coral Sea Islands',
-  'X-PGA': 'Spratly Islands',
-  'X-CLP': 'Clipperton Island',
-  'X-ATC': 'Ashmore and Cartier Islands',
-  'X-BJN': 'Bajo Nuevo Bank (Petrel Islands)',
-  'X-SER': 'Serranilla Bank',
-  'X-SCR': 'Scarborough Reef',
-};
-const EXTRA_NAMES: Record<string, string> = {
-  VA: 'Vatican City',
-  PS: 'Palestine',
-  XK: 'Kosovo',
-  TW: 'Taiwan',
-};
-
 let displayNames: Intl.DisplayNames | null | undefined;
 function regionNames(): Intl.DisplayNames | null {
   if (displayNames === undefined) {
@@ -119,20 +162,22 @@ function regionNames(): Intl.DisplayNames | null {
 }
 
 /**
- * A country's name. English (and the pseudo-locale) keep today's world.json name /
- * EXTRA_LABEL exactly; other locales ask Intl for ISO codes and fall back to the
- * dictionary for X-* places Intl cannot name.
+ * A country's name. Dictionary entries cover the X-* places and the four extras in
+ * every language; English keeps today's world.json / EXTRA_LABEL name via `fallback`.
+ * Other ISO codes ask Intl.DisplayNames.
  */
 export function countryName(code: string, fallback: string): string {
-  if (locale === 'en' || pseudo) return EXTRA_NAMES[code] ?? X_NAMES[code] ?? fallback;
-  if (X_NAMES[code]) return X_NAMES[code];
+  const key = `country.${code}` as keyof EnDict;
+  const named = LOCALES[locale]?.[key] ?? en[key];
+  if (typeof named === 'string') return named;
+  if (locale === 'en' || pseudo) return fallback;
   if (/^[A-Z]{2}$/.test(code)) {
     const names = regionNames();
     const name = names?.of(code);
     // Intl returns a localized "unknown region" label for ZZ-like codes.
     if (name && name !== code && name !== names?.of('ZZ')) return name;
   }
-  return EXTRA_NAMES[code] ?? fallback;
+  return fallback;
 }
 
 /** Replace the static English copy in index.html at startup. */

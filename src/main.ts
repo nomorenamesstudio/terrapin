@@ -8,7 +8,14 @@ import { createLabels, labelAnchor } from './globe/labels';
 import { setDebugSkip } from './ui/debug';
 import './globe/progress'; // loaded up front so it reads ?timing before the URL is rewritten
 import { commit, elapsedMs, startRun } from './game/run';
-import { applyStaticText, countryName, fmtTime, t } from './i18n';
+import {
+  applyStaticText,
+  countryName,
+  fmtTime,
+  loadLangChoice,
+  saveLangChoice,
+  t,
+} from './i18n';
 import type { RunState } from './game/run';
 import { correctMarks, createRecorder, replayDurationMs, viewAt } from './game/replay';
 import type { Replay } from './game/replay';
@@ -265,6 +272,11 @@ async function main(): Promise<void> {
     style: globeStyle,
     extras,
     crimea,
+    language: loadLangChoice(),
+    onLanguage: (choice) => {
+      saveLangChoice(choice);
+      location.reload();
+    },
     onTheme: (choice: ThemeChoice) => {
       themeChoice = choice;
       saveThemeChoice(choice);

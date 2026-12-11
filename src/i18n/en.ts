@@ -103,6 +103,8 @@ export const en = {
   'error.load': 'Could not load. Check your connection and reload.',
 
   'settings.title': 'Settings',
+  'settings.language': 'Language',
+  'language.auto': 'Auto',
   'settings.theme': 'Theme',
   'theme.system': 'System',
   'theme.light': 'Light',
@@ -213,6 +215,25 @@ export const en = {
   'credit.love': 'love',
   'credit.by': ' by ',
 
+  'country.VA': 'Vatican City',
+  'country.PS': 'Palestine',
+  'country.XK': 'Kosovo',
+  'country.TW': 'Taiwan',
+  'country.X-USG': 'US Naval Base Guantanamo Bay',
+  'country.X-BRI': 'Brazilian Island',
+  'country.X-KAS': 'Siachen Glacier',
+  'country.X-KAB': 'Baikonur Cosmodrome',
+  'country.X-SPI': 'Southern Patagonian Ice Field',
+  'country.X-BRT': 'Bir Tawil',
+  'country.X-IOA': 'Indian Ocean Territories',
+  'country.X-CSI': 'Coral Sea Islands',
+  'country.X-PGA': 'Spratly Islands',
+  'country.X-CLP': 'Clipperton Island',
+  'country.X-ATC': 'Ashmore and Cartier Islands',
+  'country.X-BJN': 'Bajo Nuevo Bank (Petrel Islands)',
+  'country.X-SER': 'Serranilla Bank',
+  'country.X-SCR': 'Scarborough Reef',
+
   'debug.end': 'Debug: end',
 } as const;
 
@@ -226,4 +247,14 @@ export type PluralKey = {
   [K in keyof EnDict]: EnDict[K] extends string ? never : K;
 }[keyof EnDict];
 /** Any other locale: partial, so untranslated keys fall back to English. */
-export type Dictionary = Partial<EnDict>;
+export type PluralForms = {
+  one?: string;
+  other: string;
+  zero?: string;
+  two?: string;
+  few?: string;
+  many?: string;
+};
+export type Dictionary = {
+  [K in keyof EnDict]?: EnDict[K] extends string ? string : PluralForms;
+};
