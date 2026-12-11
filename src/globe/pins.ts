@@ -395,8 +395,14 @@ export function createPins(
         const ray = n.map((c, i) => c - cam[i]);
         const len = Math.hypot(...ray);
         const cos = Math.abs(n[0] * ray[0] + n[1] * ray[1] + n[2] * ray[2]) / len;
-        const reach = Math.max(0.5, Math.sqrt(Math.max(0, 1 - cos * cos)));
-        const lean = Math.atan2(pt.x - centre.x, centre.y - pt.y);
+        const tilt = Math.sqrt(Math.max(0, 1 - cos * cos));
+        const reach = Math.max(0.5, tilt);
+        // Blend from upright (facing us, near the centre) to radial (at the limb): the
+        // pure radial angle flips around a pick passing the centre and spins it.
+        const dx = pt.x - centre.x;
+        const dy = pt.y - centre.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const lean = Math.atan2((dx / d) * tilt, 1 - tilt - (dy / d) * tilt);
         // translate so the tip pixel (3, 120) lands on the projected point; rotate and
         // shorten about that tip (the CSS transform-origin)
         pt.p.el.style.transform = `translate(${pt.x - TIP_X}px, ${pt.y - PIN_H}px) rotate(${lean}rad) scale(var(--pin-scale, 1), calc(var(--pin-scale, 1) * ${reach}))`;
