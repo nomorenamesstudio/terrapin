@@ -21,7 +21,7 @@ export const de: Dictionary = {
   'region.asia': 'Asien & Ozeanien',
   'region.world': 'Welt',
 
-  'mode.practice': 'Üben',
+  'mode.practice': 'Übung',
   'mode.zen': 'Zen',
   'mode.speedrun': 'Zeit',
 
@@ -80,7 +80,7 @@ export const de: Dictionary = {
   'end.flags': { one: '{n} Flagge', other: '{n} Flaggen' },
 
   'share.title': 'Karte zum Teilen',
-  'share.previewAlt': 'Vorschau der Teilen-Karte',
+  'share.previewAlt': 'Vorschau der Karte zum Teilen',
   'share.share': 'Teilen',
   'share.shared': 'Geteilt',
   'share.failed': 'Teilen fehlgeschlagen',
@@ -98,8 +98,8 @@ export const de: Dictionary = {
   'loading.sanding': 'Kork schleifen\u2026',
   'loading.painting': 'Ozeane malen\u2026',
   'loading.gluing': 'Küsten kleben\u2026',
-  'notice.corkFailed': 'Kork konnte nicht laden. Atlas wird angezeigt.',
-  'notice.zenFailed': 'Zen konnte nicht laden. Zeit ist bereit.',
+  'notice.corkFailed': 'Kork konnte nicht geladen werden. Atlas wird angezeigt.',
+  'notice.zenFailed': 'Zen konnte nicht geladen werden. Der Zeitmodus ist bereit.',
   'error.load': 'Laden fehlgeschlagen. Prüfe deine Verbindung und lade neu.',
 
   'settings.title': 'Einstellungen',
@@ -165,7 +165,7 @@ export const de: Dictionary = {
   'stats.runsFinished': 'Beendete Läufe',
   'stats.totalMisses': 'Fehler gesamt',
   'stats.bestTimes': 'Bestzeiten',
-  'stats.bestHint': 'Pro Region, Stufe und Weltansicht. Ein Strich bedeutet noch kein Ziel.',
+  'stats.bestHint': 'Pro Region, Schwierigkeit und Weltansicht. Ein Strich bedeutet: noch nicht beendet.',
   'stats.bestCaption': 'Bestzeit pro Region und Stufe',
   'stats.region': 'Region',
   'stats.graphTitle': 'Zeiten im Verlauf',
@@ -225,7 +225,7 @@ export const de: Dictionary = {
   'country.X-KAB': 'Kosmodrom Baikonur',
   'country.X-SPI': 'Südpatagonisches Eisfeld',
   'country.X-BRT': 'Bir Tawil',
-  'country.X-IOA': 'Indische-Ozean-Territorien',
+  'country.X-IOA': 'Territorien im Indischen Ozean',
   'country.X-CSI': 'Korallenseeinseln',
   'country.X-PGA': 'Spratly-Inseln',
   'country.X-CLP': 'Clipperton-Insel',
